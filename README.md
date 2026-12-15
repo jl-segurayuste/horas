@@ -17,6 +17,8 @@
 - **Correcciones**: cualquier día se puede editar. Si un día te olvidas de pulsar «Terminar», se cierra a las 23:59 y te avisa para que pongas la hora real.
 - **Tus datos son tuyos**: un archivo JSON en tu equipo, con una copia diaria. Nada sale a internet.
 
+> **Importante para empresas:** Horas sirve para que cada persona conozca sus horas reales. No es un registro de jornada oficial (art. 34.9 del Estatuto de los Trabajadores): los datos solo están en el equipo de cada persona y se pueden corregir.
+
 ## Instalar
 
 Descarga el proyecto (botón *Code → Download ZIP*) y descomprímelo. No hace falta ser administrador.
@@ -49,4 +51,4 @@ python -m pytest pruebas
 
 ## Licencia
 
-MIT
+[MIT](LICENSE): libre y gratuita para cualquier uso, también en empresas.

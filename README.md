@@ -2,7 +2,7 @@
 
 **¿Trabajas de verdad 40 horas a la semana?** Horas mide el tiempo real de trabajo: pulsas al empezar, al parar (para comer, un café, el baño…) y al volver, y te dice cuánto has trabajado cada día, cada semana, cada mes y cada año.
 
-*A tiny local time tracker that tells you how many real hours you work per week (UI in Spanish). Runs on Linux, Windows and macOS, needs only Python 3.9+ and no internet connection.*
+*A tiny local time tracker that tells you how many real hours you work per week (UI in Spanish). Runs on Linux, Windows and macOS, needs only Python 3.10+ and no internet connection.*
 
 | Hoy | Semana | Año |
 |---|---|---|

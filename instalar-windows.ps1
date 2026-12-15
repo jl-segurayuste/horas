@@ -1,7 +1,7 @@
 ﻿# Doble clic en instalar-windows.cmd. No necesita permisos de administrador.
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-$prueba = 'import sys; sys.exit(sys.version_info < (3, 9))'
+$prueba = 'import sys; sys.exit(sys.version_info < (3, 10))'
 
 function Buscar-Python {
     $candidatos = @(@('py', '-3'), @('python'))

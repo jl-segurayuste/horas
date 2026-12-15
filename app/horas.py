@@ -425,8 +425,8 @@ def copiar_app():
 
 
 def instalar(sin_abrir=False):
-    if sys.version_info < (3, 9):
-        sys.exit("Horas necesita Python 3.9 o posterior.")
+    if sys.version_info < (3, 10):
+        sys.exit("Horas necesita Python 3.10 o posterior.")
     if WIN:
         parar_windows()
     copiar_app()

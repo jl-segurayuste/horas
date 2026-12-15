@@ -135,13 +135,13 @@ function grafica(sems){if(!sems.length)return'<div class="s">Sin datos.</div>';c
  <line x1="0" x2="${W}" y1="${y(obj())}" y2="${y(obj())}" stroke="var(--r)" stroke-dasharray="5 4"/><text x="${W-4}" y="${y(obj())-4}" text-anchor="end">${D.objetivo} h</text>
  ${sems.map((l,k)=>(k===0||l.getDate()<=7)?`<text x="${k*bw}" y="${H+16}">${MESES[l.getMonth()].slice(0,3)}</text>`:"").join("")}</svg>`}
 // --- corregir un día ---
-function editor(f){const d=D.dias[f],dlg=$("#dlg");let tr=d?d.tramos.map(x=>[x[0].slice(0,5),x[1]?x[1].slice(0,5):null]):[["",""]];
+function editor(f){const d=D.dias[f],dlg=$("#dlg");let tr=d?d.tramos.map(x=>[...x]):[["",""]];
  const pinta=()=>{dlg.innerHTML=`<h2>${largo(f)}</h2><p class="s">Tramos de trabajo. Los huecos entre tramos cuentan como pausa.${f===hoyIso()?" Deja vacío el fin del último tramo si sigues trabajando.":""}</p>
-  ${tr.map((x,k)=>`<div class="fila" style="margin-bottom:8px"><input type="time" value="${x[0]}" data-k="${k}" data-c="0"> – ${x[1]===null?'<span class="s" style="width:120px">en curso</span>':`<input type="time" value="${x[1]}" data-k="${k}" data-c="1">`}<button class="b peq roj" data-q="${k}">Quitar</button></div>`).join("")}
+  ${tr.map((x,k)=>`<div class="fila" style="margin-bottom:8px"><input type="time" value="${x[0].slice(0,5)}" data-k="${k}" data-c="0"> – ${x[1]===null?'<span class="s" style="width:120px">en curso</span>':`<input type="time" value="${x[1].slice(0,5)}" data-k="${k}" data-c="1">`}<button class="b peq roj" data-q="${k}">Quitar</button></div>`).join("")}
   <button class="b peq" id="ad">+ Añadir tramo</button><p class="err" id="er"></p><div class="fila sep"><button class="b" id="cn">Cancelar</button><button class="b pri" id="gu">Guardar</button></div>`;
   dlg.querySelectorAll("input").forEach(i=>i.oninput=()=>tr[i.dataset.k][i.dataset.c]=i.value);
   dlg.querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>{tr.splice(+b.dataset.q,1);pinta()});
-  $("#ad").onclick=()=>{tr.push([tr.length?tr.at(-1)[1]||"":"",""]);pinta()};$("#cn").onclick=()=>dlg.close();
+  $("#ad").onclick=()=>{tr.push([tr.length?(tr.at(-1)[1]||"").slice(0,5):"",""]);pinta()};$("#cn").onclick=()=>dlg.close();
   $("#gu").onclick=async()=>{try{await api("/api/dia",{fecha:f,tramos:tr.filter(x=>x[0]||x[1]).map((x,k,a)=>k===a.length-1&&f===hoyIso()&&!x[1]?[x[0],null]:x)});dlg.close();pintar()}catch(e){$("#er").textContent=e.message}}};
  pinta();dlg.showModal()}
 // --- montaje ---
@@ -166,7 +166,7 @@ function tic(){if(!D)return;const f=hoyIso();if(dia&&dia!==f){dia=f;return carga
   $("#semT").textContent=hm(sem);$("#semB").style.width=Math.min(100,sem/obj()*100)+"%";
   $("#semD").innerHTML=sem>=obj()?`${dif(sem-obj())} sobre ${D.objetivo} h`:`faltan ${hm(obj()-sem)} para ${D.objetivo} h`}
  document.title=estado(f)==="trabajando"?`${hc(tiempos(f).t)} · Horas`:"Horas"}
-async function cargar(){try{await api("/api/datos");if(!$("#dlg").open)pintar()}catch(e){$("#m").innerHTML=`<section class="aviso">No hay conexión con el servicio de Horas.</section>`}}
+async function cargar(){try{await api("/api/datos");const ocupado=$("#dlg").open||$("#motivos")?.innerHTML||document.activeElement?.tagName==="INPUT";if(!ocupado)pintar()}catch(e){$("#m").innerHTML=`<section class="aviso">${e instanceof TypeError?"No hay conexión con el servicio de Horas.":esc(e.message)}</section>`}}
 ref=new Date();cargar().then(()=>{ref=ya()});setInterval(tic,1000);setInterval(cargar,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)cargar()});
 </script></body></html>

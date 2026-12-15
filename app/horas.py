@@ -57,6 +57,10 @@ def leer():
         d = json.loads(archivo().read_text("utf-8"))
     except FileNotFoundError:
         d = {}
+    except (OSError, ValueError) as e:
+        raise RuntimeError(f"No se puede leer {archivo()}: {e}. Hay copias en {DATOS / 'copias'}.") from e
+    if not isinstance(d, dict) or not isinstance(d.get("dias", {}), dict):
+        raise RuntimeError(f"{archivo()} no tiene el formato esperado. Hay copias en {DATOS / 'copias'}.")
     d.setdefault("objetivo", 40)
     d.setdefault("dias", {})
     return d
@@ -65,16 +69,21 @@ def leer():
 def guardar(d):
     DATOS.mkdir(parents=True, exist_ok=True)
     os.chmod(DATOS, 0o700)
-    tmp = archivo().with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1, sort_keys=True), "utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, archivo())
-    # Una copia por día, por si una corrección sale mal (se guardan 60).
+    # Copia de cómo estaba todo antes del primer cambio de cada día, por si una corrección sale mal (se guardan 60).
     copias = DATOS / "copias"
     copias.mkdir(exist_ok=True)
-    shutil.copy2(archivo(), copias / f"horas-{ahora():%Y-%m-%d}.json")
+    copia = copias / f"horas-{ahora():%Y-%m-%d}.json"
+    if archivo().exists() and not copia.exists():
+        shutil.copy2(archivo(), copia)
     for viejo in sorted(copias.glob("horas-*.json"))[:-60]:
         viejo.unlink()
+    tmp = archivo().with_suffix(".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, archivo())
 
 
 def normal(h):
@@ -146,8 +155,10 @@ def editar(d, fecha, tramos):
     hoy = ahora().date().isoformat()
     if fecha > hoy:
         raise ValueError("No se pueden anotar días futuros.")
+    if not isinstance(tramos, list):
+        raise ValueError("Faltan los tramos del día.")
     limpio = []
-    for n, tr in enumerate(tramos or []):
+    for n, tr in enumerate(tramos):
         if not isinstance(tr, list) or len(tr) != 2:
             raise ValueError("Tramo no válido.")
         i, f = tr
@@ -168,14 +179,17 @@ def editar(d, fecha, tramos):
         d["dias"].pop(fecha, None)
         return d
     viejo = d["dias"].get(fecha, {})
-    motivos = {p[0]: p[2] for p in viejo.get("pausas", [])}
-    pausas = [[a[1], b[0], motivos.get(a[1], "Otro")] for a, b in zip(limpio, limpio[1:]) if b[0] > a[1]]
+    antes = [p for p in viejo.get("pausas", []) if p[1] is not None]
+    motivos = {p[0]: p[2] for p in antes}
+    huecos = [(a[1], b[0]) for a, b in zip(limpio, limpio[1:]) if b[0] > a[1]]
+    por_orden = len(antes) == len(huecos)
+    pausas = [[i, f, motivos.get(i) or (antes[n][2] if por_orden else "Otro")] for n, (i, f) in enumerate(huecos)]
     d["dias"][fecha] = {"tramos": limpio, "pausas": pausas, "fin": limpio[-1][1] is not None}
     return d
 
 
 def ajustes(d, objetivo):
-    if not isinstance(objetivo, (int, float)) or not 1 <= objetivo <= 80:
+    if isinstance(objetivo, bool) or not isinstance(objetivo, (int, float)) or not 1 <= objetivo <= 80:
         raise ValueError("El objetivo semanal debe estar entre 1 y 80 horas.")
     d["objetivo"] = objetivo
     return d
@@ -221,7 +235,10 @@ class Peticion(BaseHTTPRequestHandler):
         if ruta == "/logo.svg":
             return self.responder(200, (AQUI / "logo.svg").read_bytes(), "image/svg+xml")
         if ruta == "/api/datos":
-            return self.responder(200, self.todo())
+            try:
+                return self.responder(200, self.todo())
+            except RuntimeError as e:
+                return self.responder(500, {"error": str(e)})
         self.responder(404, {"error": "No existe."})
 
     def do_POST(self):
@@ -231,9 +248,11 @@ class Peticion(BaseHTTPRequestHandler):
             return self.responder(403, {"error": "Petición no permitida."})
         try:
             largo = int(self.headers.get("Content-Length") or 0)
-            if largo > 100_000:
-                raise ValueError("Petición demasiado grande.")
+            if not 0 <= largo <= 100_000:
+                raise ValueError("Tamaño de petición no válido.")
             cuerpo = json.loads(self.rfile.read(largo) or b"{}")
+            if not isinstance(cuerpo, dict):
+                raise ValueError("Petición no válida.")
             ruta = self.path.split("?")[0]
             with CERROJO:
                 d = leer()
@@ -247,8 +266,10 @@ class Peticion(BaseHTTPRequestHandler):
                 else:
                     return self.responder(404, {"error": "No existe."})
                 guardar(d)
-        except (ValueError, TypeError, json.JSONDecodeError) as e:
+        except (ValueError, TypeError) as e:
             return self.responder(400, {"error": str(e)})
+        except RuntimeError as e:
+            return self.responder(500, {"error": str(e)})
         self.responder(200, self.todo())
 
 

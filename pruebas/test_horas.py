@@ -95,3 +95,79 @@ def test_editar_futuro_y_objetivo():
     with pytest.raises(ValueError):
         h.ajustes(h.leer(), 0)
     assert h.ajustes(h.leer(), 37.5)["objetivo"] == 37.5
+
+
+def test_editar_sin_tramos_no_borra_el_dia():
+    d = h.leer()
+    a(d, "empezar", "08:00")
+    with pytest.raises(ValueError):
+        h.editar(d, "2026-12-15", None)
+    assert "2026-12-15" in d["dias"]
+
+
+def test_editar_sin_cambios_conserva_motivos_con_segundos():
+    d = h.leer()
+    h.editar(d, "2026-12-14", [["08:00", "11:39:15"], ["11:41:35", "15:00"]])
+    d["dias"]["2026-12-14"]["pausas"][0][2] = "Baño"
+    h.editar(d, "2026-12-14", [["08:00:00", "11:39:15"], ["11:41:35", "15:00:00"]])
+    assert d["dias"]["2026-12-14"]["pausas"] == [["11:39:15", "11:41:35", "Baño"]]
+    # si cambia la hora pero hay las mismas pausas, el motivo se mantiene por orden
+    h.editar(d, "2026-12-14", [["08:00", "11:30"], ["11:45", "15:00"]])
+    assert d["dias"]["2026-12-14"]["pausas"] == [["11:30:00", "11:45:00", "Baño"]]
+
+
+def test_la_copia_del_dia_es_la_de_antes_del_primer_cambio():
+    d = h.leer()
+    a(d, "empezar", "08:00")
+    h.guardar(d)
+    RELOJ[0] = dt.datetime(2026, 12, 16, 9, 0)
+    a(d, "empezar", "09:00")
+    h.guardar(d)
+    a(d, "pausar", "10:00")
+    h.guardar(d)
+    copia = json.loads((h.DATOS / "copias" / "horas-2026-12-16.json").read_text("utf-8"))
+    assert "2026-12-16" not in copia["dias"]
+
+
+def test_archivo_danado_da_un_error_claro():
+    h.DATOS.mkdir(parents=True, exist_ok=True)
+    h.archivo().write_text("{roto", "utf-8")
+    with pytest.raises(RuntimeError, match="copias"):
+        h.leer()
+
+
+def test_ajustes_rechaza_booleanos():
+    with pytest.raises(ValueError):
+        h.ajustes(h.leer(), True)
+
+
+@pytest.fixture
+def servidor(monkeypatch):
+    import http.client
+    import threading
+    from http.server import ThreadingHTTPServer
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), h.Peticion)
+    puerto = srv.server_address[1]
+    monkeypatch.setattr(h, "HOSTS", {f"localhost:{puerto}"})
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def pedir(metodo, ruta, cuerpo=None, cabeceras=None):
+        c = http.client.HTTPConnection("127.0.0.1", puerto, timeout=5)
+        c.request(metodo, ruta, body=cuerpo, headers={"Host": f"localhost:{puerto}", **(cabeceras or {})})
+        r = c.getresponse()
+        return r.status, json.loads(r.read() or b"null") if r.getheader("Content-Type", "").startswith("application/json") else None
+    yield pedir
+    srv.shutdown()
+
+
+def test_servidor_protege_y_valida(servidor):
+    assert servidor("GET", "/api/datos")[0] == 200
+    assert servidor("POST", "/api/accion", b'{"accion":"empezar"}')[0] == 403
+    x = {"X-Horas": "1"}
+    assert servidor("POST", "/api/accion", b"[1]", x)[0] == 400
+    assert servidor("POST", "/api/accion", b"{}", {**x, "Content-Length": "-1"})[0] == 400
+    codigo, datos = servidor("POST", "/api/accion", b'{"accion":"empezar"}', x)
+    assert codigo == 200 and datos["dias"]["2026-12-15"]["tramos"] == [["08:00:00", None]]
+    h.archivo().write_text("{roto", "utf-8")
+    codigo, datos = servidor("GET", "/api/datos")
+    assert codigo == 500 and "copias" in datos["error"]

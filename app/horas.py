@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Horas: registro personal del tiempo real de trabajo.
+"""Horas: registro personal del tiempo real de trabajo (Linux, Windows y macOS).
 
-  horas.py servidor   arranca el servidor local (lo usa el servicio de systemd)
-  horas.py abrir      abre la ventana (y arranca el servicio si hace falta)
+  horas.py instalar [--sin-abrir]   copia la aplicación, la arranca con la sesión y crea el lanzador
+  horas.py abrir                    abre la ventana (y arranca el servidor si hace falta)
+  horas.py servidor                 servidor local (lo usa el arranque automático)
+  horas.py desinstalar              quita el arranque y los lanzadores; los datos se conservan
 """
 import datetime as dt
 import json
@@ -18,7 +20,19 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AQUI = pathlib.Path(__file__).resolve().parent
-BASE = pathlib.Path(os.environ.get("HORAS_BASE", pathlib.Path.home() / ".local/share/horas"))
+WIN, MAC = os.name == "nt", sys.platform == "darwin"
+CASA = pathlib.Path.home()
+
+
+def base_por_defecto():
+    if WIN:
+        return pathlib.Path(os.environ.get("LOCALAPPDATA", CASA / "AppData/Local"), "Horas")
+    if MAC:
+        return CASA / "Library/Application Support/Horas"
+    return pathlib.Path(os.environ.get("XDG_DATA_HOME", CASA / ".local/share"), "horas")
+
+
+BASE = pathlib.Path(os.environ.get("HORAS_BASE") or base_por_defecto())
 DATOS = pathlib.Path(os.environ.get("HORAS_DATOS", BASE / "datos"))
 PUERTO = int(os.environ.get("HORAS_PUERTO", "8766"))
 URL = f"http://localhost:{PUERTO}/"
@@ -243,31 +257,229 @@ def servidor():
     ThreadingHTTPServer(("127.0.0.1", PUERTO), Peticion).serve_forever()
 
 
-# ---------- ventana ----------
+# ---------- ventana y arranque ----------
+APP = BASE / "app"
+ID_WIN = "Horas.App"  # identificador de Windows: agrupa la ventana con su acceso en la barra
+SIN_CONSOLA = 0x08000000
+DESACOPLADO = 0x00000008
+SERVICIO_LINUX = CASA / ".config/systemd/user/horas.service"
+LANZADOR_LINUX = CASA / ".local/share/applications/horas.desktop"
+AGENTE_MAC = CASA / "Library/LaunchAgents/app.horas.servidor.plist"
+APP_MAC = CASA / "Applications/Horas.app"
+
+
+def python(consola=False):
+    p = pathlib.Path(sys.executable)
+    if WIN and not consola and p.with_name("pythonw.exe").exists():
+        return str(p.with_name("pythonw.exe"))
+    return str(p)
+
+
 def responde():
     try:
-        with urllib.request.urlopen(URL + "api/datos", timeout=2):
+        with urllib.request.urlopen(f"http://127.0.0.1:{PUERTO}/api/datos", timeout=2):
             return True
     except OSError:
         return False
 
 
-def abrir():
-    if not responde():
+def arrancar():
+    """Arranca el servidor si no está en marcha."""
+    if responde():
+        return True
+    if WIN:
+        subprocess.Popen([python(), str(APP / "horas.py"), "servidor"], creationflags=DESACOPLADO | SIN_CONSOLA,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=str(BASE))
+    elif MAC:
+        subprocess.run(["launchctl", "kickstart", f"gui/{os.getuid()}/app.horas.servidor"], check=False, capture_output=True)
+    else:
         subprocess.run(["systemctl", "--user", "start", "horas.service"], check=False)
-        for _ in range(20):
-            if responde():
-                break
-            time.sleep(0.3)
-    n = next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "microsoft-edge"))), None)
-    if not n:
-        return subprocess.Popen(["xdg-open", URL])
-    # Perfil propio: ventana independiente; en Wayland se identifica como chrome-localhost__-Default.
+    for _ in range(30):
+        if responde():
+            return True
+        time.sleep(0.3)
+    return False
+
+
+def navegador():
+    if WIN:
+        raices = [os.environ.get(v, "") for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+        rutas = [pathlib.Path(r, s) for s in (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe") for r in raices if r]
+    elif MAC:
+        rutas = [pathlib.Path(r, f"{n}.app/Contents/MacOS/{n}") for n in ("Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium")
+                 for r in ("/Applications", CASA / "Applications")]
+    else:
+        return next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"))), None)
+    return next((str(r) for r in rutas if r.exists()), None)
+
+
+def abrir():
+    if not arrancar():
+        sys.exit("No se pudo arrancar el servidor de Horas.")
+    n = navegador()
+    if not n:  # sin Chrome ni Edge: se abre en el navegador normal
+        return subprocess.run(["open", URL] if MAC else ["xdg-open", URL], check=False) if not WIN else os.startfile(URL)
+    # Perfil propio: ventana independiente, sin pestañas ni extensiones.
+    # En Linux (Wayland) se identifica como chrome-localhost__-Default, que es el StartupWMClass del lanzador.
     subprocess.Popen([n, f"--app={URL}", f"--user-data-dir={BASE / 'ventana'}", "--class=horas", "--no-first-run",
-                      "--no-default-browser-check", "--window-size=980,860"], start_new_session=True,
+                      "--no-default-browser-check", "--window-size=980,860"], start_new_session=not WIN,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if WIN:
+        identidad_windows("ventana", Perfil=str(BASE / "ventana"), Orden=f'"{python()}" "{APP / "horas.py"}" abrir',
+                          Icono=f"{APP / 'logo.ico'},0", Nombre="Horas", esperar=False)
+
+
+# ---------- Windows ----------
+def identidad_windows(modo, esperar=True, **datos):
+    orden = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(APP / "ventana-windows.ps1"),
+             "-Modo", modo, "-Id", ID_WIN] + [x for k, v in datos.items() for x in (f"-{k}", v)]
+    if esperar:
+        return subprocess.run(orden, check=False, creationflags=SIN_CONSOLA).returncode == 0
+    subprocess.Popen(orden, creationflags=SIN_CONSOLA, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def accesos_windows():
+    menu = pathlib.Path(os.environ["APPDATA"], r"Microsoft\Windows\Start Menu\Programs")
+    return menu / "Horas.lnk", menu / "Startup" / "Horas.lnk"
+
+
+def acceso_directo(destino, argumentos):
+    ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:H_LNK);$s.TargetPath=$env:H_EXE;"
+          "$s.Arguments=$env:H_ARG;$s.IconLocation=$env:H_ICO;$s.WorkingDirectory=$env:H_DIR;$s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True, creationflags=SIN_CONSOLA,
+                   env={**os.environ, "H_LNK": str(destino), "H_EXE": python(), "H_ARG": f'"{APP / "horas.py"}" {argumentos}',
+                        "H_ICO": str(APP / "logo.ico"), "H_DIR": str(BASE)})
+
+
+def parar_windows():
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*.exe' -and $_.CommandLine -and "
+          "$_.CommandLine.Contains($env:H_APP) -and $_.CommandLine -match 'servidor' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -EA SilentlyContinue }")
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=False, creationflags=SIN_CONSOLA, env={**os.environ, "H_APP": str(APP)})
+
+
+# ---------- macOS ----------
+def app_mac():
+    """Crea ~/Applications/Horas.app, un lanzador con su icono para el Dock y Spotlight."""
+    if APP_MAC.exists():
+        shutil.rmtree(APP_MAC)
+    (APP_MAC / "Contents/MacOS").mkdir(parents=True)
+    (APP_MAC / "Contents/Resources").mkdir()
+    (APP_MAC / "Contents/Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Horas</string><key>CFBundleDisplayName</key><string>Horas</string>
+<key>CFBundleIdentifier</key><string>app.horas.lanzador</string><key>CFBundleExecutable</key><string>Horas</string>
+<key>CFBundleIconFile</key><string>horas</string><key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string><key>LSUIElement</key><false/>
+</dict></plist>
+""", encoding="utf-8")
+    ejecutable = APP_MAC / "Contents/MacOS/Horas"
+    ejecutable.write_text(f'#!/bin/sh\nexec "{python()}" "{APP / "horas.py"}" abrir\n', encoding="utf-8")
+    ejecutable.chmod(0o755)
+    # Icono: iconutil viene con macOS; si falla, el lanzador funciona con el icono genérico.
+    set_ = BASE / "horas.iconset"
+    shutil.rmtree(set_, ignore_errors=True)
+    set_.mkdir()
+    try:
+        for lado in (16, 32, 128, 256):
+            for escala, sufijo in ((1, ""), (2, "@2x")):
+                subprocess.run(["sips", "-z", str(lado * escala), str(lado * escala), str(APP / "logo.png"), "--out",
+                                str(set_ / f"icon_{lado}x{lado}{sufijo}.png")], check=True, capture_output=True)
+        subprocess.run(["iconutil", "-c", "icns", str(set_), "-o", str(APP_MAC / "Contents/Resources/horas.icns")], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError):
+        print("Aviso: no se pudo crear el icono; el lanzador usará el genérico.")
+    finally:
+        shutil.rmtree(set_, ignore_errors=True)
+
+
+def agente_mac():
+    AGENTE_MAC.parent.mkdir(parents=True, exist_ok=True)
+    AGENTE_MAC.write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>app.horas.servidor</string>
+<key>ProgramArguments</key><array><string>{python()}</string><string>{APP / "horas.py"}</string><string>servidor</string></array>
+<key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+<key>WorkingDirectory</key><string>{BASE}</string>
+</dict></plist>
+""", encoding="utf-8")
+    dominio = f"gui/{os.getuid()}"
+    subprocess.run(["launchctl", "bootout", dominio, str(AGENTE_MAC)], check=False, capture_output=True)
+    subprocess.run(["launchctl", "bootstrap", dominio, str(AGENTE_MAC)], check=False, capture_output=True)
+
+
+# ---------- instalar y desinstalar ----------
+def copiar_app():
+    """Copia la aplicación a su carpeta, para que la descarga se pueda borrar después."""
+    origen = AQUI
+    if origen.resolve() == APP.resolve():
+        return
+    BASE.mkdir(parents=True, exist_ok=True)
+    if not WIN:
+        BASE.chmod(0o700)
+    nuevo = BASE / "app.nueva"
+    shutil.rmtree(nuevo, ignore_errors=True)
+    shutil.copytree(origen, nuevo, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.rmtree(APP, ignore_errors=True)
+    nuevo.rename(APP)
+
+
+def instalar(sin_abrir=False):
+    if sys.version_info < (3, 9):
+        sys.exit("Horas necesita Python 3.9 o posterior.")
+    if WIN:
+        parar_windows()
+    copiar_app()
+    if WIN:
+        menu, inicio = accesos_windows()
+        acceso_directo(menu, "abrir")
+        acceso_directo(inicio, "servidor")
+        if not identidad_windows("acceso", Ruta=str(menu)):
+            print("Aviso: no se pudo preparar el acceso para anclarlo a la barra de tareas.")
+    elif MAC:
+        agente_mac()
+        app_mac()
+    else:
+        SERVICIO_LINUX.parent.mkdir(parents=True, exist_ok=True)
+        LANZADOR_LINUX.parent.mkdir(parents=True, exist_ok=True)
+        SERVICIO_LINUX.write_text(f'[Unit]\nDescription=Horas (registro personal de jornada)\n[Service]\nExecStart="{python()}" "{APP / "horas.py"}" servidor\n'
+                                  "Restart=always\nRestartSec=3\n[Install]\nWantedBy=default.target\n", encoding="utf-8")
+        LANZADOR_LINUX.write_text(f'[Desktop Entry]\nType=Application\nName=Horas\nComment=Tiempo real de trabajo: jornada, pausas y resúmenes\n'
+                                  f'Exec="{python()}" "{APP / "horas.py"}" abrir\nIcon={APP / "logo.png"}\nStartupWMClass=chrome-localhost__-Default\n'
+                                  "Categories=Office;Utility;\n", encoding="utf-8")
+        for orden in (["daemon-reload"], ["enable", "horas.service"], ["restart", "horas.service"]):
+            subprocess.run(["systemctl", "--user", *orden], check=False)
+        subprocess.run(["update-desktop-database", str(LANZADOR_LINUX.parent)], check=False, capture_output=True)
+    if not arrancar():
+        sys.exit("Instalado, pero el servidor no responde. Prueba a cerrar sesión y volver a entrar.")
+    donde = "el menú Inicio" if WIN else "Aplicaciones (en tu carpeta de usuario)" if MAC else "tus aplicaciones"
+    print(f"Horas instalada. Búscala en {donde}. Tus datos se guardan en {DATOS}")
+    if not sin_abrir:
+        abrir()
+
+
+def desinstalar():
+    if WIN:
+        for x in accesos_windows():
+            x.unlink(missing_ok=True)
+        parar_windows()
+    elif MAC:
+        subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(AGENTE_MAC)], check=False, capture_output=True)
+        AGENTE_MAC.unlink(missing_ok=True)
+        shutil.rmtree(APP_MAC, ignore_errors=True)
+    else:
+        subprocess.run(["systemctl", "--user", "disable", "--now", "horas.service"], check=False)
+        SERVICIO_LINUX.unlink(missing_ok=True)
+        LANZADOR_LINUX.unlink(missing_ok=True)
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
+    print(f"Horas desinstalada. Tus datos siguen en {DATOS}; bórralos si ya no los quieres.")
 
 
 if __name__ == "__main__":
     orden = sys.argv[1] if len(sys.argv) > 1 else "abrir"
-    {"servidor": servidor, "abrir": abrir}.get(orden, lambda: sys.exit(__doc__))()
+    if orden == "instalar":
+        instalar("--sin-abrir" in sys.argv)
+    elif orden in ("servidor", "abrir", "desinstalar"):
+        {"servidor": servidor, "abrir": abrir, "desinstalar": desinstalar}[orden]()
+    else:
+        sys.exit(__doc__)

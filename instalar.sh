@@ -1,33 +1,16 @@
 #!/bin/sh
-# Instala Horas para el usuario actual (Linux con systemd).
+# Instala Horas en Linux o macOS para el usuario actual. No necesita permisos de administrador.
 set -eu
 cd "$(dirname "$0")"
-B="$HOME/.local/share/horas"
-mkdir -p "$B" "$HOME/.config/systemd/user" "$HOME/.local/share/applications"
-chmod 700 "$B"
-rm -rf "$B/app" && cp -r app "$B/app"
-cat > "$HOME/.config/systemd/user/horas.service" <<U
-[Unit]
-Description=Horas (registro personal de jornada)
-[Service]
-ExecStart=/usr/bin/python3 $B/app/horas.py servidor
-Restart=always
-RestartSec=3
-[Install]
-WantedBy=default.target
-U
-cat > "$HOME/.local/share/applications/horas.desktop" <<U
-[Desktop Entry]
-Type=Application
-Name=Horas
-Comment=Tiempo real de trabajo: jornada, pausas y resúmenes
-Exec=/usr/bin/python3 $B/app/horas.py abrir
-Icon=$B/app/logo.png
-StartupWMClass=chrome-localhost__-Default
-Categories=Office;
-U
-systemctl --user daemon-reload
-systemctl --user enable --now horas.service
-systemctl --user restart horas.service
-update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
-echo "Instalado. Busca «Horas» en tus aplicaciones."
+for p in python3 python; do
+    if command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+        exec "$p" app/horas.py instalar "$@"
+    fi
+done
+if [ "$(uname)" = Darwin ]; then
+    echo "Hace falta Python 3. Se abrirá el instalador de las herramientas de Apple; cuando termine, vuelve a ejecutar este instalador."
+    xcode-select --install 2>/dev/null || true
+else
+    echo "Hace falta Python 3.9 o posterior (por ejemplo: sudo apt install python3)."
+fi
+exit 1

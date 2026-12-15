@@ -1,0 +1,29 @@
+name: pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install pytest
+      - run: python -m pytest -q pruebas
+      - name: El servidor arranca y responde
+        shell: bash
+        env:
+          HORAS_DATOS: ${{ runner.temp }}/datos
+        run: |
+          python app/horas.py servidor &
+          for i in $(seq 1 20); do curl -fsS http://localhost:8766/api/datos && break; sleep 0.5; done
+          curl -fsS -o /dev/null http://localhost:8766/
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8766/api/accion)" = 403
+          curl -fsS -H 'X-Horas: 1' -d '{"accion":"empezar"}' http://localhost:8766/api/accion

@@ -3,7 +3,6 @@ import json
 import os
 import pathlib
 import sys
-import tempfile
 
 import pytest
 
@@ -39,7 +38,8 @@ def test_jornada_completa_con_pausa_y_retomada():
     assert dia["fin"] is True
     h.guardar(d)
     assert h.leer() == d
-    assert oct(os.stat(h.archivo()).st_mode & 0o777) == "0o600"
+    if os.name != "nt":
+        assert oct(os.stat(h.archivo()).st_mode & 0o777) == "0o600"
 
 
 @pytest.mark.parametrize("que", ["pausar", "reanudar", "terminar", "retomar"])

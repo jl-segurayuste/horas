@@ -3,10 +3,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Horas</title>
 <link rel="icon" href="/logo.svg">
-<script>{const t=localStorage.tema;document.documentElement.dataset.tema=["fichar","suizo","terminal","bruto","esfera"].includes(t)?t:"suizo"}</script>
+<script>{const t=localStorage.tema;document.documentElement.dataset.tema=["original","fichar","suizo","terminal","bruto","esfera"].includes(t)?t:"suizo"}</script>
 <style>
 :root{--f:#fff;--c:#fff;--t:#000;--s:#555;--l:#000;--bl:#000;--a:#e3000f;--a2:#000;--p:#e3000f;--r:#e3000f;--v:#000;--sb:none;--rad:0;--bw:2px;--bs:none;--tt:none;--ls:0;--at:#fff;--pt:#fff;
  --fu:"Helvetica Neue",Helvetica,"Nimbus Sans","Liberation Sans",Arial,sans-serif;--fr:var(--fu);--gs:96px;--gw:700;--gl:-5px;--hc:var(--c);--nav:#000;--nt:#fff;--kb:var(--bw)}
+html[data-tema=original]{--f:#f5f6f8;--c:#fff;--t:#1d2330;--s:#6b7280;--l:#e5e7eb;--bl:#e5e7eb;--a:#0f766e;--a2:#14b8a6;--p:#d97706;--r:#dc2626;--v:#16a34a;--sb:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.05);
+ --rad:10px;--rs:14px;--bw:1px;--fu:system-ui,-apple-system,"Segoe UI",Ubuntu,sans-serif;--fr:var(--fu);--gs:56px;--gw:700;--gl:-1px;--nav:#0f766e;--nt:#fff}
+@media(prefers-color-scheme:dark){html[data-tema=original]{--f:#0f1218;--c:#181c24;--t:#e6e8ec;--s:#9aa3b2;--l:#2a303c;--bl:#2a303c;--a:#2dd4bf;--at:#0f1218;--sb:none;--nav:#2dd4bf;--nt:#0f1218}}
 html[data-tema=fichar]{--f:#1b1c1e;--c:#232427;--t:#e9e4d8;--s:#8c877b;--l:#3a3b3e;--bl:#3a3b3e;--a:#f2b632;--a2:#f2b632;--p:#e8892b;--r:#d6452f;--v:#3fd15a;--rad:2px;--bw:1px;
  --tt:uppercase;--ls:.14em;--at:#111;--pt:#111;--fu:"DIN Alternate",Bahnschrift,"Roboto Condensed","Liberation Sans Narrow","Arial Narrow",sans-serif;--fr:"DejaVu Sans Mono",Consolas,Menlo,"Courier New",monospace;
  --gs:52px;--gw:400;--gl:4px;--hc:#18191b;--nav:#f2b632;--nt:#111;--bs:inset 0 -4px 0 rgba(0,0,0,.4)}
@@ -23,7 +26,7 @@ nav{display:flex;gap:4px;flex-wrap:wrap}nav button{border:0;background:none;colo
 nav button.on{background:var(--nav);color:var(--nt)}nav button:not(.on):hover{color:var(--t)}
 .tema{margin-left:auto;font-size:13px;color:var(--s);display:flex;align-items:center;gap:6px}
 main{max-width:940px;margin:0 auto;padding:20px}
-section{background:var(--c);border:var(--bw) solid var(--bl);border-radius:var(--rad);padding:18px 20px;margin-bottom:18px;box-shadow:var(--sb)}
+section{background:var(--c);border:var(--bw) solid var(--bl);border-radius:var(--rs,var(--rad));padding:18px 20px;margin-bottom:18px;box-shadow:var(--sb)}
 h2{font-size:15px;margin:0 0 12px;font-weight:700;text-transform:var(--tt);letter-spacing:var(--ls)}.s{color:var(--s);font-size:13px}
 .fila{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.sep{justify-content:space-between}
 .grande{font-family:var(--fr);font-size:var(--gs);font-weight:var(--gw);letter-spacing:var(--gl);font-variant-numeric:tabular-nums;line-height:1.05;margin:10px 0 4px}
@@ -46,10 +49,14 @@ tr.finde td:first-child{color:var(--p)}tr.hoy td{background:color-mix(in srgb,va
 .punto{width:9px;height:9px;border-radius:50%;flex:none}.aviso{border-color:var(--p);background:color-mix(in srgb,var(--p) 12%,var(--c))}
 .nav2{display:flex;align-items:center;gap:8px}.nav2 b{min-width:220px;text-align:center}
 input,select{font:inherit;padding:7px 9px;border:var(--bw) solid var(--bl);border-radius:var(--rad);background:var(--c);color:var(--t)}select{padding:4px 6px;font-size:13px}
-dialog{border:var(--bw) solid var(--bl);border-radius:var(--rad);background:var(--c);color:var(--t);padding:20px;width:min(520px,94vw);box-shadow:var(--sb)}dialog::backdrop{background:rgba(0,0,0,.4)}
+dialog{border:var(--bw) solid var(--bl);border-radius:var(--rs,var(--rad));background:var(--c);color:var(--t);padding:20px;width:min(520px,94vw);box-shadow:var(--sb)}dialog::backdrop{background:rgba(0,0,0,.4)}
 .err{color:var(--r);min-height:20px;font-size:13px}svg text{fill:var(--s);font-size:10px}
 .esf{display:none}
 .linea b{white-space:nowrap}
+/* original */
+html[data-tema=original] h2,html[data-tema=original] .estado{font-weight:650}html[data-tema=original] .trabajando i{box-shadow:0 0 0 4px rgba(22,163,74,.18)}
+html[data-tema=original] button.ter{background:var(--c);border-color:var(--l);color:var(--t)}html[data-tema=original] .barra,html[data-tema=original] .barra span{border-radius:6px}
+html[data-tema=original] .botones .b{min-width:0;padding:10px 18px;font-size:15px}html[data-tema=original] .grande{margin:0}
 /* suizo */
 html:not([data-tema]) section,html[data-tema=suizo] section{border-width:2px 0 0;padding:14px 0 18px;box-shadow:none}
 html[data-tema=suizo] main,html:not([data-tema]) main{padding-top:8px}
@@ -82,7 +89,7 @@ html[data-tema=esfera] .botones{justify-content:center}html[data-tema=esfera] bu
 html[data-tema=esfera] button.nar{background:var(--t);border-color:var(--t);color:var(--f)}html[data-tema=esfera] button.ter{background:transparent;border-color:var(--t);color:var(--t)}
 html[data-tema=esfera] button.peq{text-transform:none;letter-spacing:0}html[data-tema=esfera] .barra{height:6px;border-radius:3px}
 </style></head><body>
-<header><img src="/logo.svg" alt=""><h1>Horas</h1><nav id="nav"></nav><label class="tema">Estilo <select id="tema"><option value="fichar">Reloj de fichar</option><option value="suizo">Suizo</option><option value="terminal">Terminal</option><option value="bruto">Brutalista</option><option value="esfera">Esfera</option></select></label></header>
+<header><img src="/logo.svg" alt=""><h1>Horas</h1><nav id="nav"></nav><label class="tema">Estilo <select id="tema"><option value="original">Original</option><option value="fichar">Reloj de fichar</option><option value="suizo">Suizo</option><option value="terminal">Terminal</option><option value="bruto">Brutalista</option><option value="esfera">Esfera</option></select></label></header>
 <main id="m"></main>
 <dialog id="dlg"></dialog>
 <script>

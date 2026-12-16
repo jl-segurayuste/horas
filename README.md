@@ -1,6 +1,6 @@
 # Horas
 
-**¿Trabajas de verdad 40 horas a la semana?** Horas mide el tiempo real de trabajo: pulsas al empezar, al parar (para comer, un café, el baño…) y al volver, y te dice cuánto has trabajado cada día, cada semana, cada mes y cada año.
+**¿Dónde se te va el tiempo de trabajo?** Horas sirve para mejorar tu propio rendimiento, no solo para contar horas. Pulsas al empezar, al parar (para comer, un café, el baño…) y al volver. Con eso te dice cuánto has trabajado cada día, semana, mes y año, y te ayuda a encontrar dónde se pierde la productividad: pausas que se acumulan, bloques de trabajo demasiado cortos o días que cunden menos.
 
 Funciona en Windows, macOS y Linux, sin conexión a internet. Solo necesita Python 3.10 o posterior; en Windows, el instalador lo pone si falta.
 
@@ -14,11 +14,13 @@ Funciona en Windows, macOS y Linux, sin conexión a internet. Solo necesita Pyth
 - **Retomar la jornada.** Si terminas y luego vuelves a trabajar ese mismo día, el rato parado cuenta como pausa y el día sigue sumando.
 - **Semana de lunes a domingo**, así que los sábados compensan. Muestra el total frente al objetivo (40 h por defecto, se puede cambiar).
 - **Mes y año**: media por día, semanas por encima y por debajo del objetivo y una gráfica por semanas.
+- **Análisis**: puntos de mejora sacados de tus datos (últimas 4 o 12 semanas, o el año): cuánto tiempo trabajas en bloques largos sin interrupciones, en qué se van las pausas, qué día de la semana rindes menos, a qué horas trabajas más, cuántas veces retomas la jornada, si después de un día muy largo el siguiente cunde menos y cómo evoluciona todo eso.
+- **Motivo libre**: al pausar con «Otro» puedes escribir qué es (una llamada, un recado…), y aparece así en el análisis.
 - **Correcciones**: cualquier día se puede editar. Si un día te olvidas de pulsar «Terminar», se cierra a las 23:59 y te avisa para que pongas la hora real.
 - **Seis estilos a elegir** desde la esquina superior derecha: Original, Reloj de fichar, Suizo, Terminal, Brutalista y Esfera. Cada equipo recuerda el suyo.
 - **Tus datos son tuyos**: se guardan en un archivo de tu equipo, con una copia de seguridad de cada día. Nada sale a internet.
 
-> **Importante para empresas:** Horas sirve para que cada persona conozca sus horas reales. No es un registro de jornada oficial (art. 34.9 del Estatuto de los Trabajadores): los datos solo están en el equipo de cada persona y se pueden corregir.
+> **Importante para empresas:** Horas sirve para que cada persona conozca sus horas reales y mejore por sí misma; no está pensada para controlar a nadie. No es un registro de jornada oficial (art. 34.9 del Estatuto de los Trabajadores): los datos solo están en el equipo de cada persona y se pueden corregir.
 
 ## Instalar
 

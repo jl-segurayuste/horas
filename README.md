@@ -15,6 +15,7 @@ Funciona en Windows, macOS y Linux, sin conexión a internet. Solo necesita Pyth
 - **Semana de lunes a domingo**, así que los sábados compensan. Muestra el total frente al objetivo (40 h por defecto, se puede cambiar).
 - **Mes y año**: media por día, semanas por encima y por debajo del objetivo y una gráfica por semanas.
 - **Correcciones**: cualquier día se puede editar. Si un día te olvidas de pulsar «Terminar», se cierra a las 23:59 y te avisa para que pongas la hora real.
+- **Cinco estilos a elegir** desde la esquina superior derecha: Reloj de fichar, Suizo, Terminal, Brutalista y Esfera. Cada equipo recuerda el suyo.
 - **Tus datos son tuyos**: se guardan en un archivo de tu equipo, con una copia de seguridad de cada día. Nada sale a internet.
 
 > **Importante para empresas:** Horas sirve para que cada persona conozca sus horas reales. No es un registro de jornada oficial (art. 34.9 del Estatuto de los Trabajadores): los datos solo están en el equipo de cada persona y se pueden corregir.

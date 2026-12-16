@@ -8,6 +8,20 @@ Funciona en Windows, macOS y Linux, sin conexión a internet. Solo necesita Pyth
 |---|---|---|
 | ![Hoy](docs/hoy.png) | ![Semana](docs/sem.png) | ![Año](docs/anio.png) |
 
+### Análisis
+
+![Análisis: puntos de mejora, bloques de trabajo y pausas](docs/analisis.png)
+
+### Estilos
+
+| Original | Reloj de fichar | Suizo |
+|---|---|---|
+| ![Original](docs/estilos/original.png) | ![Reloj de fichar](docs/estilos/fichar.png) | ![Suizo](docs/estilos/suizo.png) |
+| **Terminal** | **Brutalista** | **Esfera** |
+| ![Terminal](docs/estilos/terminal.png) | ![Brutalista](docs/estilos/bruto.png) | ![Esfera](docs/estilos/esfera.png) |
+
+Las capturas usan datos inventados.
+
 ## Qué hace
 
 - **Empezar, pausar, reanudar y terminar.** Al pausar eliges el motivo; el contador se para hasta que reanudas.

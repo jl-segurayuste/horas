@@ -14,7 +14,7 @@ Funciona en Windows, macOS y Linux, sin conexión a internet. Solo necesita Pyth
 
 ### Análisis
 
-![Análisis: puntos de mejora, bloques de trabajo, en qué se va el trabajo y pausas](docs/analisis.png)
+![Análisis: puntos de mejora, bloques de trabajo, en qué se va el trabajo y pausas frente a su referencia](docs/analisis.png)
 
 ### Estilos
 

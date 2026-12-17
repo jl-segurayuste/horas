@@ -8,9 +8,13 @@ Funciona en Windows, macOS y Linux, sin conexión a internet. Solo necesita Pyth
 |---|---|---|
 | ![Hoy](docs/hoy.png) | ![Semana](docs/sem.png) | ![Año](docs/anio.png) |
 
+### Día
+
+![Día: franja de principio a fin, momento a momento, en qué trabajaste y por qué paraste](docs/dia.png)
+
 ### Análisis
 
-![Análisis: puntos de mejora, bloques de trabajo y pausas](docs/analisis.png)
+![Análisis: puntos de mejora, bloques de trabajo, en qué se va el trabajo y pausas](docs/analisis.png)
 
 ### Estilos
 

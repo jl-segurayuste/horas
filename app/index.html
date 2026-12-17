@@ -126,7 +126,7 @@ function estado(f){const d=D.dias[f];if(!d||!d.tramos.length)return"sin_empezar"
 function eventos(f){const d=D.dias[f];if(!d)return[];
  return[...d.tramos.map((x,n)=>({f,tipo:"tramo",n,i:x[0],x:x[1],txt:x[2]||""})),...d.pausas.map((x,n)=>({f,tipo:"pausa",n,i:x[0],x:x[1],txt:x[2]}))]
   .sort((a,b)=>a.i<b.i?-1:a.i>b.i?1:a.tipo==="tramo"?1:-1)}
-const finE=e=>e.x?seg(e.x):e.f===hoyIso()?ahoraSeg():seg(e.i),PAL=[100,68,84,54,92,60,76];
+const finE=e=>e.x?seg(e.x):Math.max(seg(e.i),e.f===hoyIso()?ahoraSeg():0),PAL=[100,68,84,54,92,60,76];
 function colorT(t){if(!t)return"repeating-linear-gradient(135deg,var(--a2) 0 4px,color-mix(in srgb,var(--a2) 40%,var(--c)) 4px 8px)";
  let h=0;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return`color-mix(in srgb,var(--a2) ${PAL[h%PAL.length]}%,var(--c))`}
 const colorE=e=>e.tipo==="tramo"?colorT(e.txt):e.txt==="Retomada"?"color-mix(in srgb,var(--p) 30%,var(--c))":"var(--p)",

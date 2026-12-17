@@ -100,7 +100,7 @@ html[data-tema=esfera] button.peq{text-transform:none;letter-spacing:0}html[data
 "use strict";
 const VISTAS={hoy:"Hoy",dia:"Día",sem:"Semana",mes:"Mes",anio:"Año",ana:"Análisis"},DS=["lun","mar","mié","jue","vie","sáb","dom"],
 MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"],
-MOTIVOS=["Desayuno","Comida","Baño","Café","Recado","Otro"];
+BASE=["Desayuno","Comida","Baño","Café","Recado"];
 let D=null,refDia=null,desfase=0,vista=(location.hash.slice(1) in VISTAS?location.hash.slice(1):localStorage.vista)||"hoy",ref=null,pidiendo=false;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 async function api(ruta,cuerpo){
@@ -119,6 +119,7 @@ hm=s=>{s=Math.round(s/60);return`${Math.floor(s/60)} h ${String(s%60).padStart(2
 hc=s=>{s=Math.round(s/60);return`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`},
 hms=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60].map((v,k)=>k?String(v).padStart(2,"0"):v).join(":"),
 dif=s=>{const m=Math.round(s/60);return m===0?"justo":`<span class="${m>0?"mas":"menos"}">${m>0?"+":"−"}${hc(Math.abs(m)*60)}</span>`},
+hmr=s=>{const m=Math.round(s/60);return m%60?(m<60?`${m} min`:hm(s)):`${m/60} h`},
 corto=d=>`${d.getDate()} ${MESES[d.getMonth()].slice(0,3)}`,obj=()=>D.objetivo*3600;
 function estado(f){const d=D.dias[f];if(!d||!d.tramos.length)return"sin_empezar";if(d.tramos.at(-1)[1]===null)return"trabajando";
  if(d.pausas.length&&d.pausas.at(-1)[1]===null)return"pausa";return"terminado"}
@@ -136,7 +137,15 @@ function limites(fs){const ev=fs.flatMap(eventos);if(!ev.length)return[8*3600,16
 function franja(f,lo,hi,gr){const w=hi-lo;return`<div class="franja ${gr?"gr":""}">${eventos(f).map(e=>{const a=seg(e.i),b=finE(e);
  return`<span style="left:${(a-lo)/w*100}%;width:${Math.max(.4,(b-a)/w*100)}%;background:${colorE(e)}" title="${e.i.slice(0,5)}–${e.x?e.x.slice(0,5):"ahora"} · ${esc(queE(e))} (${hm(b-a)})"></span>`}).join("")}</div>`}
 function eje(lo,hi){const paso=hi-lo>12*3600?7200:3600;let h="";for(let s=lo;s<=hi;s+=paso)h+=`<span style="left:${(s-lo)/(hi-lo)*100}%">${s/3600}</span>`;return`<div class="eje">${h}</div>`}
-function listas(){const t=new Map,m=new Set(MOTIVOS.filter(x=>x!=="Otro"));
+// --- referencias de las pausas: una guía, no una norma ---
+const norm=x=>String(x).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase(),
+REFS=()=>D.referencias||{motivos:{},cortas_dia:null,sin_parar:null},
+refDe=m=>{const k=Object.keys(REFS().motivos).find(x=>norm(x)===norm(m));return k?REFS().motivos[k]:null},
+MOTIVOS=()=>[...BASE,...Object.keys(REFS().motivos).filter(x=>!BASE.some(b=>norm(b)===norm(x))),"Otro"],
+// Pausas cortas: todo lo que no es comida ni obligación.
+corta=m=>m!=="Retomada"&&norm(m)!=="comida"&&refDe(m)?.tipo!=="obligacion",
+mins=x=>`${Math.round(x/60)} min`,exceso=(t,lim)=>lim&&t>lim*60+59?t-lim*60:0;
+function listas(){const t=new Map,m=new Set(MOTIVOS().filter(x=>x!=="Otro"));
  for(const f of Object.keys(D.dias).sort())for(const x of D.dias[f].tramos)if(x[2]){t.delete(x[2]);t.set(x[2],1)}
  for(const d of Object.values(D.dias))for(const x of d.pausas)if(x[2]!=="Retomada")m.add(x[2]);
  return`<datalist id="dl-t">${[...t.keys()].reverse().slice(0,40).map(x=>`<option value="${esc(x)}">`).join("")}</datalist><datalist id="dl-p">${[...m].map(x=>`<option value="${esc(x)}">`).join("")}</datalist>`}
@@ -170,7 +179,12 @@ function sub(f){const d=D.dias[f],{p}=tiempos(f);if(!d)return"Pulsa «Empezar» 
 function linea(f){return eventos(f).map(e=>{const tr=e.tipo==="tramo",ret=e.txt==="Retomada";
   return`<div class="linea"><span class="punto" style="background:${colorE(e)}"></span><b style="min-width:110px">${e.i.slice(0,5)} – ${e.x?e.x.slice(0,5):"ahora"}</b>
   <span style="flex:1" class="nt">${tr?(e.txt?esc(e.txt):'<span class="s">Trabajo · sin anotar en qué</span>'):`<span class="s">${ret?"Parado (diste el día por terminado)":"Pausa · "+esc(e.txt)}</span>`}</span>
-  ${ret?"":`<button class="b peq lap" data-nt="${e.f}|${e.tipo}|${e.n}" title="${tr?"Anotar en qué trabajaste":"Cambiar el motivo"}">✎</button>`}<span class="s" style="min-width:90px;text-align:right">${hm(Math.max(0,finE(e)-seg(e.i)))}</span></div>`}).join("")}
+  ${aviso(e)}${ret?"":`<button class="b peq lap" data-nt="${e.f}|${e.tipo}|${e.n}" title="${tr?"Anotar en qué trabajaste":"Cambiar el motivo"}">✎</button>`}<span class="s" style="min-width:90px;text-align:right">${hm(Math.max(0,finE(e)-seg(e.i)))}</span></div>`}).join("")}
+function refTxt(m,t){const r=refDe(m);if(!r)return"";if(r.tipo==="obligacion"&&!r.dia)return"obligación";if(!r.dia)return"";
+ const x=exceso(t,r.dia);return x?`<span class="menos">+${mins(x)}</span> <span class="s">/ ${r.dia}</span>`:`<span class="mas">✓</span> <span class="s">/ ${r.dia} min</span>`}
+function aviso(e){const dur=finE(e)-seg(e.i);if(e.tipo==="tramo"){const sp=REFS().sin_parar;
+  return sp&&dur>sp*60?`<span class="s menos" title="Más de ${hmr(sp*60)} sin parar">sin parar</span>`:""}
+ const r=refDe(e.txt),x=r&&e.x?exceso(dur,r.vez):0;return x?`<span class="s menos" title="Referencia: unos ${r.vez} min por vez">+${mins(x)}</span>`:""}
 function DIA(){const f=refDia||hoyIso(),d=D.dias[f],{t,p}=tiempos(f),ev=eventos(f);
  const cab=`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-dn="-1">‹</button><b>${largo(f)} ${fd(f).getFullYear()}</b><button class="b peq" data-dn="1" ${f>=hoyIso()?"disabled":""}>›</button></div>
  <div class="fila"><button class="b peq" data-dn="0">Hoy</button><button class="b peq" data-e="${f}">${d?"Corregir horas":"Añadir horas"}</button></div></div></section>`;
@@ -178,13 +192,20 @@ function DIA(){const f=refDia||hoyIso(),d=D.dias[f],{t,p}=tiempos(f),ev=eventos(
  const[lo,hi]=limites([f]),tar=new Map,mo=new Map;let anot=0;
  for(const e of ev){const dur=finE(e)-seg(e.i);if(e.tipo==="tramo"){tar.set(e.txt,(tar.get(e.txt)||0)+dur);if(e.txt)anot+=dur}
   else if(e.txt!=="Retomada"){const o=mo.get(e.txt)||{n:0,t:0};o.n++;o.t+=dur;mo.set(e.txt,o)}}
- const tl=[...tar].sort((a,b)=>b[1]-a[1]),ml=[...mo].sort((a,b)=>b[1].t-a[1].t),np=ev.filter(e=>e.tipo==="pausa"&&e.txt!=="Retomada").length;
+ const tl=[...tar].sort((a,b)=>b[1]-a[1]),ml=[...mo].sort((a,b)=>b[1].t-a[1].t),np=ev.filter(e=>e.tipo==="pausa"&&e.txt!=="Retomada").length,R=REFS();
+ const cortas=ml.filter(([k])=>corta(k)).reduce((s,[,o])=>s+o.t,0),bq=bloques(d.tramos.filter(x=>x[1])).filter(v=>R.sin_parar&&v>R.sin_parar*60),fr=[];
+ for(const[k,o]of ml){const r=refDe(k);if(!r)continue;const lim=r.dia,x=exceso(o.t,lim),lv=ev.filter(e=>e.tipo==="pausa"&&e.txt===k&&e.x&&exceso(finE(e)-seg(e.i),r.vez));
+  if(x)fr.push(["menos",`«${esc(k)}»: ${hm(o.t)} en total, ${mins(x)} más que la referencia (${lim} min al día).`]);
+  else if(lv.length)fr.push(["p",`«${esc(k)}»: ${lv.length===1?"una vez duró":lv.length+" veces duraron"} más de ${r.vez} min (${lv.map(e=>hm(finE(e)-seg(e.i))).join(", ")}).`])}
+ if(R.cortas_dia&&f<hoyIso()||R.cortas_dia&&cortas>R.cortas_dia*60)fr.push([cortas>R.cortas_dia*60?"menos":"mas",`Pausas cortas (sin comida ni obligaciones): ${hm(cortas)}, ${cortas>R.cortas_dia*60?`por encima de`:`dentro de`} la referencia de ${R.cortas_dia} min.`]);
+ if(bq.length)fr.push(["p",`${bq.length===1?"Un bloque":bq.length+" bloques"} de más de ${hmr(R.sin_parar*60)} sin parar (${bq.map(hm).join(", ")}). Una pausa corta cada hora o dos ayuda a mantener el rendimiento.`]);
  return cab+`<section><div class="kpis"><div class="kpi"><span class="s">Trabajado</span><b>${hc(t)}</b></div><div class="kpi"><span class="s">Parado (${np} pausa${np===1?"":"s"})</span><b>${hc(p)}</b></div>
  <div class="kpi"><span class="s">De / a</span><b>${d.tramos[0][0].slice(0,5)} – ${d.tramos.at(-1)[1]?d.tramos.at(-1)[1].slice(0,5):"…"}</b></div><div class="kpi"><span class="s">Trabajo anotado</span><b>${t?pct(anot/t):"–"}</b></div></div>
  <div style="margin-top:16px">${franja(f,lo,hi,1)}${eje(lo,hi)}</div><p class="s">Trabajo en tonos de un color (uno por tarea; rayado si no está anotado), pausas en otro. Pasa el ratón por encima para ver qué fue.</p></section>
+ ${fr.length?`<section><h2>Frente a la referencia</h2>${fr.map(([c,t])=>`<div class="linea"><span class="punto" style="background:var(--${c==="mas"?"v":c==="menos"?"r":c})"></span><span>${t}</span></div>`).join("")}<p class="s">Las referencias son una guía; se cambian en Análisis.</p></section>`:""}
  <section><h2>Momento a momento</h2>${linea(f)}<p class="s">Pulsa ✎ para anotar en qué trabajaste o por qué paraste.</p></section>
  <section><h2>En qué trabajaste</h2><table>${tl.map(([k,v])=>`<tr><td>${k?esc(k):'<span class="s">Sin anotar</span>'}</td><td class="n">${pct(v/t)}</td><td class="n"><b>${hc(v)}</b></td><td style="width:40%"><div class="barra"><span style="width:${v/t*100}%;background:${colorT(k)}"></span></div></td></tr>`).join("")}</table></section>
- <section><h2>Por qué paraste</h2>${ml.length?`<table>${ml.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n s">${o.n} ${o.n===1?"vez":"veces"}</td><td class="n"><b>${hc(o.t)}</b></td><td style="width:40%"><div class="barra"><span style="width:${o.t/Math.max(...ml.map(x=>x[1].t))*100}%;background:var(--p)"></span></div></td></tr>`).join("")}</table>`:'<div class="s">Sin pausas.</div>'}</section>`}
+ <section><h2>Por qué paraste</h2>${ml.length?`<table>${ml.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n s">${o.n} ${o.n===1?"vez":"veces"}</td><td class="n"><b>${hc(o.t)}</b></td><td class="n s">${refTxt(k,o.t)}</td><td style="width:40%"><div class="barra"><span style="width:${o.t/Math.max(...ml.map(x=>x[1].t))*100}%;background:var(--p)"></span></div></td></tr>`).join("")}</table>`:'<div class="s">Sin pausas.</div>'}</section>`}
 function SEM(){const lu=lunes(ref),fs=rango(lu,7),tot=totalDe(fs),[lo,hi]=limites(fs),dias=fs.filter(f=>D.dias[f]).length;
  return`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-n="-7">‹</button><b>${corto(lu)} – ${corto(suma(lu,6))} ${suma(lu,6).getFullYear()}</b><button class="b peq" data-n="7">›</button></div><button class="b peq" data-n="0">Esta semana</button></div></section>
  <section><div class="kpis"><div class="kpi"><span class="s">Total trabajado</span><b>${hc(tot)}</b></div><div class="kpi"><span class="s">Frente a ${D.objetivo} h</span><b>${dif(tot-obj())}</b></div>
@@ -241,7 +262,7 @@ function periodo(){const hoy=ya(),z=suma(hoy,-1),p1=Object.keys(D.dias).sort()[0
 const bloques=tr=>tr.reduce((r,[i,x])=>{if(r.length&&r.at(-1)[1]===i)r.at(-1)[1]=x;else r.push([i,x]);return r},[]).map(([i,x])=>seg(x)-seg(i));
 function ANA(){const{a,z,n,fs}=periodo(),nd=fs.length,ns=Math.max(1,n/7);
  const cab=`<section><div class="fila sep"><div class="fila">${[["4","4 semanas"],["12","12 semanas"],["anio","Este año"]].map(([k,v])=>`<button class="b peq ${per===k?"pri":""}" data-pr="${k}">${v}</button>`).join("")}</div><span class="s">${corto(a)} – ${corto(z)} · ${nd} días terminados (sin contar hoy)</span></div></section>`;
- if(nd<3)return cab+`<section class="s">Hacen falta al menos 3 días terminados en este periodo para sacar conclusiones.</section>`;
+ if(nd<3)return cab+`<section class="s">Hacen falta al menos 3 días terminados en este periodo para sacar conclusiones.</section>`+editRefs();
  const dias=fs.map(f=>{const d=D.dias[f],ret=d.pausas.findIndex(p=>p[2]==="Retomada");
   return{f,k:(fd(f).getDay()+6)%7,t:tiempos(f).t,bl:bloques(d.tramos),ini:seg(d.tramos[0][0]),fin:seg(d.tramos.at(-1)[1]),pa:d.pausas.filter(p=>p[1]&&p[2]!=="Retomada"),
    ret:ret<0?0:d.tramos.filter(x=>x[0]>=d.pausas[ret][1]).reduce((s,[i,x])=>s+seg(x)-seg(i),0)}});
@@ -261,7 +282,15 @@ function ANA(){const{a,z,n,fs}=periodo(),nd=fs.length,ns=Math.max(1,n/7);
  const obs=[],lab=ds.filter(d=>d.k<5&&d.c>=2);
  if(foco<.5)obs.push(["menos",`Solo el <b>${pct(foco)}</b> de tu tiempo está en bloques de 1 h o más (bloque medio: ${hm(media(bl))}). Reservar uno o dos bloques largos al día para lo que exige concentración suele cundir más que muchos ratos cortos.`]);
  else obs.push(["mas",`El <b>${pct(foco)}</b> de tu tiempo está en bloques de 1 h o más. Buena base para el trabajo que exige concentración.`]);
- for(const[m,o]of motL){const porSem=o.n/ns,med=o.t/o.n;if(m!=="Comida"&&porSem>=3&&med<1800)obs.push(["p",`«${esc(m)}»: ${porSem.toFixed(1).replace(".",",")} pausas por semana, ${hm(o.t/ns)} en total. Si son interrupciones cortas, agruparlas ayuda a no romper los bloques.`])}
+ const R=REFS();
+ for(const[m,o]of motL){const r=refDe(m),dia=o.t/nd,med=o.t/o.n;if(!r)continue;
+  if(r.tipo==="descanso"&&r.dia&&dia>r.dia*60*1.25)obs.push(["menos",`«${esc(m)}»: ${mins(dia)} al día de media, frente a unos ${r.dia} min de referencia.`]);
+  else if(r.vez&&med>r.vez*60*(r.tipo==="obligacion"?1.1:1.5))obs.push([r.tipo==="obligacion"?"p":"menos",`«${esc(m)}»: cada vez dura de media ${hm(med)}, frente a ${r.tipo==="obligacion"?"los":"unos"} ${r.vez} min ${r.tipo==="obligacion"?"previstos":"de referencia"}.`])}
+ const cortaDia=media(dias.map(d=>d.pa.filter(p=>corta(p[2])).reduce((s,[i,x])=>s+seg(x)-seg(i),0)));
+ if(R.cortas_dia&&cortaDia>R.cortas_dia*60*1.25)obs.push(["menos",`Tus pausas cortas suman ${mins(cortaDia)} al día de media, frente a unos ${R.cortas_dia} min de referencia.`]);
+ const largosB=dias.filter(d=>R.sin_parar&&d.bl.some(v=>v>R.sin_parar*60)).length;
+ if(largosB>=Math.max(2,nd*.3))obs.push(["p",`En <b>${largosB} de ${nd} días</b> trabajaste más de ${hmr(R.sin_parar*60)} seguidas sin parar. Parar unos minutos cada hora o dos ayuda a sostener la concentración.`]);
+ for(const[m,o]of motL){const porSem=o.n/ns,med=o.t/o.n;if(!refDe(m)&&m!=="Comida"&&porSem>=3&&med<1800)obs.push(["p",`«${esc(m)}»: ${porSem.toFixed(1).replace(".",",")} pausas por semana, ${hm(o.t/ns)} en total. Si son interrupciones cortas, agruparlas ayuda a no romper los bloques.`])}
  if(lab.length>=3){const resto=k=>media(lab.filter(d=>d.k!==k).map(d=>d.m)),peor=lab.reduce((p,q)=>q.m/resto(q.k)<p.m/resto(p.k)?q:p),r=peor.m/resto(peor.k);
   if(r<.85)obs.push(["menos",`Los <b>${DL[peor.k]}</b> trabajas de media ${hm(peor.m)}, un ${pct(1-r)} menos que el resto de días laborables. Merece la pena mirar qué pasa ese día (reuniones, recados, cansancio de la semana…).`])}
  let mj=0,hj=h0;for(let h=h0;h<h1;h++)if(hh[h]+hh[h+1]>mj){mj=hh[h]+hh[h+1];hj=h}
@@ -288,14 +317,33 @@ function ANA(){const{a,z,n,fs}=periodo(),nd=fs.length,ns=Math.max(1,n/7);
  <section><h2>Bloques de trabajo</h2><p class="s" style="margin-top:-6px">Cuánto de tu tiempo trabajas en ratos de cada duración, sin pausas.</p>
  <table>${TR.map(x=>`<tr><td>${x.x}</td><td class="n">${pct(x.t/tot)}</td><td style="width:55%"><div class="barra"><span style="width:${x.t/tot*100}%"></span></div></td></tr>`).join("")}</table></section>
  <section><h2>En qué se va el trabajo</h2>${ta.size>1||!ta.has("")?`<table>${[...ta].sort((a,b)=>b[1]-a[1]).slice(0,15).map(([k,v])=>`<tr><td>${k?esc(k):'<span class="s">Sin anotar</span>'}</td><td class="n">${pct(v/tot)}</td><td class="n"><b>${hc(v/ns)}</b> <span class="s">/sem.</span></td><td style="width:35%"><div class="barra"><span style="width:${v/tot*100}%;background:${colorT(k)}"></span></div></td></tr>`).join("")}</table>`:'<div class="s">Aún no has anotado en qué trabajas. Escríbelo en «Hoy» mientras trabajas, o después con ✎ en la vista Día.</div>'}</section>
- <section><h2>En qué se van las pausas</h2>${motL.length?`<table><tr><th>Motivo</th><th class="n">Veces</th><th class="n">Media</th><th class="n">Por semana</th><th></th></tr>
- ${motL.map(([m,o])=>`<tr><td>${esc(m)}</td><td class="n">${o.n}</td><td class="n">${hm(o.t/o.n)}</td><td class="n"><b>${hc(o.t/ns)}</b></td><td style="width:30%"><div class="barra"><span style="width:${o.t/mxm*100}%;background:var(--p)"></span></div></td></tr>`).join("")}</table>`:'<div class="s">Sin pausas en este periodo.</div>'}
+ <section><h2>En qué se van las pausas</h2>${motL.length?`<table><tr><th>Motivo</th><th class="n">Veces</th><th class="n">Media</th><th class="n">Al día</th><th class="n">Referencia</th><th></th></tr>
+ ${motL.map(([m,o])=>`<tr><td>${esc(m)}</td><td class="n">${o.n}</td><td class="n">${hm(o.t/o.n)}</td><td class="n"><b>${mins(o.t/nd)}</b></td><td class="n">${refTxt(m,o.t/nd)}</td><td style="width:25%"><div class="barra"><span style="width:${o.t/mxm*100}%;background:var(--p)"></span></div></td></tr>`).join("")}</table>`:'<div class="s">Sin pausas en este periodo.</div>'}
  <p class="s">Las vueltas tras dar el día por terminado no cuentan aquí, sino en «Puntos de mejora».</p></section>
  <section><h2>Por día de la semana</h2><table>${ds.filter(d=>d.c).map(d=>`<tr class="${d.k>4?"finde":""}"><td>${d.x}</td><td class="n s">${d.c} días</td><td class="n"><b>${hc(d.m)}</b></td><td style="width:55%"><div class="barra"><span style="width:${d.m/mxd*100}%"></span></div></td></tr>`).join("")}</table>
  <p class="s">Media trabajada en los días que trabajaste.</p></section>
  <section><h2>Horas del día</h2><svg viewBox="0 -8 ${W} ${H+26}" style="width:100%;height:auto">${Array.from({length:nh},(_,k)=>{const v=hh[h0+k]/nd/3600,hgt=v*H;
   return`<rect x="${k*bw+2}" y="${H-hgt}" width="${bw-4}" height="${hgt}" rx="2" fill="var(--a2)"><title>${h0+k}:00 – ${h0+k+1}:00: ${Math.round(v*60)} min de media</title></rect><text x="${k*bw+bw/2}" y="${H+16}" text-anchor="middle">${h0+k}</text>`}).join("")}</svg>
- <p class="s">Minutos trabajados de media en cada hora, sobre los días trabajados. Una barra entera son 60 minutos.</p></section>${evo}`}
+ <p class="s">Minutos trabajados de media en cada hora, sobre los días trabajados. Una barra entera son 60 minutos.</p></section>${evo}${editRefs()}`}
+let refsEd=null;
+function editRefs(){const R=REFS();if(!refsEd)refsEd={motivos:Object.entries(R.motivos).map(([k,v])=>[k,v.tipo,v.vez??"",v.dia??""]),cortas_dia:R.cortas_dia??"",sin_parar:R.sin_parar??""};const E=refsEd;
+ return`<section id="refs"><h2>Referencias de las pausas</h2><p class="s" style="margin-top:-6px">Minutos que consideras razonables. Son una guía para los avisos, no una norma. Las obligaciones (guardería, recados) no se juzgan: solo se mira que no crezcan.</p>
+ <table><tr><th>Motivo</th><th>Tipo</th><th class="n">Por vez</th><th class="n">Al día</th><th></th></tr>
+ ${E.motivos.map(([k,t,v,dd],n)=>`<tr><td><input data-r="${n}" data-c="0" value="${esc(k)}" maxlength="40" list="dl-p" style="width:100%"></td>
+  <td><select data-r="${n}" data-c="1"><option value="descanso" ${t==="descanso"?"selected":""}>Descanso</option><option value="obligacion" ${t==="obligacion"?"selected":""}>Obligación</option></select></td>
+  <td class="n"><input data-r="${n}" data-c="2" type="number" min="1" max="600" value="${v}" style="width:80px"></td><td class="n"><input data-r="${n}" data-c="3" type="number" min="1" max="600" value="${dd}" style="width:80px"></td>
+  <td class="n"><button class="b peq roj" data-rq="${n}">Quitar</button></td></tr>`).join("")}</table>
+ <div class="fila" style="margin-top:12px"><button class="b peq" id="rad">+ Añadir motivo</button></div>
+ <div class="fila" style="margin-top:14px"><label class="s">Pausas cortas al día (sin comida ni obligaciones) <input id="rcd" type="number" min="1" max="600" value="${E.cortas_dia}" style="width:80px"> min</label>
+ <label class="s">Máximo sin parar <input id="rsp" type="number" min="1" max="600" value="${E.sin_parar}" style="width:80px"> min</label></div>
+ <p class="err" id="rer"></p><div class="fila sep"><span class="s">Vacío = sin referencia.</span><div class="fila"><button class="b peq" id="rdes">Deshacer cambios</button><button class="b pri" id="rgu">Guardar referencias</button></div></div></section>`}
+function montarRefs(){if(!$("#refs"))return;const E=refsEd,num=v=>v===""?null:+v;
+ document.querySelectorAll("#refs [data-r]").forEach(i=>i.oninput=i.onchange=()=>{E.motivos[i.dataset.r][i.dataset.c]=i.value;E.sucio=1});
+ document.querySelectorAll("[data-rq]").forEach(b=>b.onclick=()=>{E.motivos.splice(+b.dataset.rq,1);E.sucio=1;pintar()});
+ $("#rad").onclick=()=>{E.motivos.push(["","descanso","",""]);E.sucio=1;pintar()};
+ $("#rcd").oninput=()=>{E.cortas_dia=$("#rcd").value;E.sucio=1};$("#rsp").oninput=()=>{E.sin_parar=$("#rsp").value;E.sucio=1};
+ $("#rdes").onclick=()=>{refsEd=null;pintar()};
+ $("#rgu").onclick=async()=>{try{await api("/api/referencias",{referencias:{motivos:Object.fromEntries(E.motivos.filter(m=>m[0].trim()).map(([k,t,v,dd])=>[k,{tipo:t,vez:num(v),dia:num(dd)}])),cortas_dia:num(E.cortas_dia),sin_parar:num(E.sin_parar)}});refsEd=null;pintar()}catch(e){$("#rer").textContent=e.message}}}
 // --- corregir un día ---
 function editor(f){const d=D.dias[f],dlg=$("#dlg");let tr=d?d.tramos.map(x=>[x[0],x[1],x[2]||""]):[["","",""]];
  const pinta=()=>{dlg.innerHTML=`<h2>${largo(f)}</h2><p class="s">Tramos de trabajo. Los huecos entre tramos cuentan como pausa.${f===hoyIso()?" Deja vacío el fin del último tramo si sigues trabajando.":""}</p>
@@ -309,7 +357,7 @@ function editor(f){const d=D.dias[f],dlg=$("#dlg");let tr=d?d.tramos.map(x=>[x[0
 // --- montaje ---
 function pintar(){$("#nav").innerHTML=Object.entries(VISTAS).map(([k,v])=>`<button class="${k===vista?"on":""}" data-v="${k}">${v}</button>`).join("");
  $("#m").innerHTML={hoy:HOY,dia:DIA,sem:SEM,mes:MES,anio:ANIO,ana:ANA}[vista]()+listas();
- document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{vista=localStorage.vista=b.dataset.v;ref=ya();refDia=null;pintar()});
+ document.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{vista=localStorage.vista=b.dataset.v;ref=ya();refDia=null;refsEd=null;pintar()});
  document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>hacer(b.dataset.a,"",$("#que")?.value));
  document.querySelectorAll("[data-dd]").forEach(b=>b.onclick=()=>{vista="dia";refDia=b.dataset.dd;pintar()});
  document.querySelectorAll("[data-dn]").forEach(b=>b.onclick=()=>{refDia=+b.dataset.dn?iso(suma(fd(refDia||hoyIso()),+b.dataset.dn)):null;pintar()});
@@ -327,10 +375,11 @@ function pintar(){$("#nav").innerHTML=Object.entries(VISTAS).map(([k,v])=>`<butt
  document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{vista="sem";ref=fd(b.dataset.s);pintar()});
  document.querySelectorAll("[data-pr]").forEach(b=>b.onclick=()=>{per=localStorage.per=b.dataset.pr;pintar()});
  document.querySelectorAll("[data-mm]").forEach(b=>b.onclick=()=>{vista="mes";ref=new Date(ref.getFullYear(),+b.dataset.mm,1);pintar()});
- const pz=$("#pz");if(pz)pz.onclick=()=>{$("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Por qué paras?</div><div class="chips">${MOTIVOS.map(m=>`<button class="b peq" data-mo="${m}">${m}</button>`).join("")}</div>`;
+ const pz=$("#pz");if(pz)pz.onclick=()=>{$("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Por qué paras?</div><div class="chips">${MOTIVOS().map(m=>`<button class="b peq" data-mo="${m}">${m}</button>`).join("")}</div>`;
   document.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{if(b.dataset.mo!=="Otro")return hacer("pausar",b.dataset.mo);
    $("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Qué es? (para verlo luego en Análisis)</div><div class="fila" style="margin-top:8px"><input id="mo2" maxlength="40" placeholder="Por ejemplo: llamada, guardería…"><button class="b nar" id="mo3">⏸ Pausar</button></div>`;
    const i=$("#mo2");i.focus();const ir=()=>hacer("pausar",i.value.trim()||"Otro");$("#mo3").onclick=ir;i.onkeydown=e=>{if(e.key==="Enter")ir()}})};
+ montarRefs();
  const o=$("#obj");if(o)o.onchange=async()=>{try{await api("/api/ajustes",{objetivo:+o.value});pintar()}catch(e){alerta(e.message)}}}
 async function hacer(a,motivo,nota){if(pidiendo)return;pidiendo=true;try{await api("/api/accion",{accion:a,motivo,nota:nota||""})}catch(e){alerta(e.message)}finally{pidiendo=false}pintar()}
 function alerta(t){const dlg=$("#dlg");dlg.innerHTML=`<p>${esc(t)}</p><div class="fila sep"><span></span><button class="b pri" id="ok">Vale</button></div>`;$("#ok").onclick=()=>dlg.close();dlg.showModal()}
@@ -340,7 +389,7 @@ function tic(){if(!D)return;const f=hoyIso();if(dia&&dia!==f){dia=f;return carga
   $("#semT").textContent=hm(sem);$("#semB").style.width=Math.min(100,sem/obj()*100)+"%";
   $("#semD").innerHTML=sem>=obj()?`${dif(sem-obj())} sobre ${D.objetivo} h`:`faltan ${hm(obj()-sem)} para ${D.objetivo} h`}
  document.title=estado(f)==="trabajando"?`${hc(tiempos(f).t)} · Horas`:"Horas"}
-async function cargar(){try{await api("/api/datos");const q=$("#que"),ocupado=$("#dlg").open||$("#motivos")?.innerHTML||document.activeElement?.tagName==="INPUT"||(q&&q.value!==q.dataset.ini);if(!ocupado)pintar()}catch(e){$("#m").innerHTML=`<section class="aviso">${e instanceof TypeError?"No hay conexión con el servicio de Horas.":esc(e.message)}</section>`}}
+async function cargar(){try{await api("/api/datos");const q=$("#que"),ocupado=refsEd?.sucio||$("#dlg").open||$("#motivos")?.innerHTML||document.activeElement?.tagName==="INPUT"||(q&&q.value!==q.dataset.ini);if(!ocupado)pintar()}catch(e){$("#m").innerHTML=`<section class="aviso">${e instanceof TypeError?"No hay conexión con el servicio de Horas.":esc(e.message)}</section>`}}
 const sel=$("#tema");sel.value=document.documentElement.dataset.tema;sel.onchange=()=>{document.documentElement.dataset.tema=localStorage.tema=sel.value};
 ref=new Date();cargar().then(()=>{ref=ya()});setInterval(tic,1000);setInterval(cargar,60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)cargar()});

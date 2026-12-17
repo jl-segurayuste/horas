@@ -207,3 +207,17 @@ def test_anotar_tramos_y_pausas_y_editar_conserva_notas():
     h.editar(d, "2026-12-15", [["08:00", "10:00", "Correo"], ["10:30", "12:15"]])
     dia = d["dias"]["2026-12-15"]
     assert dia["tramos"] == [["08:00:00", "10:00:00", "Correo"], ["10:30:00", "12:15:00"]] and dia["pausas"][0][2] == "Guardería"
+
+
+def test_referencias_por_defecto_y_validacion():
+    d = h.leer()
+    assert d["referencias"]["motivos"]["Baño"] == {"tipo": "descanso", "vez": 5, "dia": 20}
+    h.referencias(d, {"motivos": {" Guardería ": {"tipo": "obligacion", "vez": 90, "dia": None}}, "cortas_dia": 45, "sin_parar": None})
+    assert d["referencias"] == {"motivos": {"Guardería": {"tipo": "obligacion", "vez": 90, "dia": None}}, "cortas_dia": 45, "sin_parar": None}
+    h.guardar(d)
+    assert h.leer()["referencias"]["cortas_dia"] == 45
+    for malo in [{"motivos": {"Otro": {"tipo": "descanso"}}}, {"motivos": {"Café": {"tipo": "x"}}},
+                 {"motivos": {"Café": {"tipo": "descanso", "vez": 0}}}, {"motivos": {"Café": {"tipo": "descanso", "dia": True}}},
+                 {"motivos": []}, None]:
+        with pytest.raises(ValueError):
+            h.referencias(d, malo)

@@ -41,6 +41,19 @@ CERROJO = threading.Lock()
 HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$")
 FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FIN_DIA = "23:59:59"
+# Valores de referencia de las pausas (minutos). Son una guía para el análisis, no una norma:
+# «descanso» se compara con lo habitual; «obligacion» (guardería, recados) solo se vigila que no crezca.
+REFERENCIAS = {
+    "motivos": {
+        "Baño": {"tipo": "descanso", "vez": 5, "dia": 20},
+        "Café": {"tipo": "descanso", "vez": 15, "dia": 20},
+        "Desayuno": {"tipo": "descanso", "vez": 15, "dia": 20},
+        "Comida": {"tipo": "descanso", "vez": 60, "dia": 60},
+        "Recado": {"tipo": "obligacion", "vez": None, "dia": None},
+    },
+    "cortas_dia": 60,
+    "sin_parar": 120,
+}
 
 
 def ahora():
@@ -62,6 +75,7 @@ def leer():
     if not isinstance(d, dict) or not isinstance(d.get("dias", {}), dict):
         raise RuntimeError(f"{archivo()} no tiene el formato esperado. Hay copias en {DATOS / 'copias'}.")
     d.setdefault("objetivo", 40)
+    d.setdefault("referencias", json.loads(json.dumps(REFERENCIAS)))
     d.setdefault("dias", {})
     return d
 
@@ -234,6 +248,32 @@ def ajustes(d, objetivo):
     return d
 
 
+def minutos(x, campo, maximo=600, vacio=True):
+    if x is None and vacio:
+        return None
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 < x <= maximo:
+        raise ValueError(f"{campo}: pon minutos entre 1 y {maximo}{' o déjalo vacío' if vacio else ''}.")
+    return x
+
+
+def referencias(d, ref):
+    """Sustituye los valores de referencia de las pausas."""
+    if not isinstance(ref, dict) or not isinstance(ref.get("motivos"), dict) or len(ref["motivos"]) > 40:
+        raise ValueError("Referencias no válidas.")
+    motivos = {}
+    for nombre, v in ref["motivos"].items():
+        nombre = texto(nombre, 40)
+        if not nombre or nombre in ("Otro", "Retomada") or not isinstance(v, dict):
+            raise ValueError("Cada referencia necesita un motivo con nombre (no «Otro»).")
+        if v.get("tipo") not in ("descanso", "obligacion"):
+            raise ValueError(f"«{nombre}»: el tipo debe ser descanso u obligación.")
+        motivos[nombre] = {"tipo": v["tipo"], "vez": minutos(v.get("vez"), f"«{nombre}», por vez"),
+                           "dia": minutos(v.get("dia"), f"«{nombre}», al día")}
+    d["referencias"] = {"motivos": motivos, "cortas_dia": minutos(ref.get("cortas_dia"), "Pausas cortas al día"),
+                        "sin_parar": minutos(ref.get("sin_parar"), "Máximo sin parar")}
+    return d
+
+
 # ---------- servidor ----------
 class Peticion(BaseHTTPRequestHandler):
     server_version = "Horas"
@@ -304,6 +344,8 @@ class Peticion(BaseHTTPRequestHandler):
                     editar(d, cuerpo.get("fecha"), cuerpo.get("tramos"))
                 elif ruta == "/api/ajustes":
                     ajustes(d, cuerpo.get("objetivo"))
+                elif ruta == "/api/referencias":
+                    referencias(d, cuerpo.get("referencias"))
                 else:
                     return self.responder(404, {"error": "No existe."})
                 guardar(d)

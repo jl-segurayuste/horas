@@ -221,3 +221,13 @@ def test_referencias_por_defecto_y_validacion():
                  {"motivos": []}, None]:
         with pytest.raises(ValueError):
             h.referencias(d, malo)
+
+
+def test_comparar_con_descansos_o_neto():
+    d = h.leer()
+    assert d["comparar"] == "descansos"
+    assert h.ajustes(d, comparar="neto")["comparar"] == "neto" and d["objetivo"] == 40
+    with pytest.raises(ValueError):
+        h.ajustes(d, comparar="bruto")
+    with pytest.raises(ValueError):
+        h.ajustes(d)

@@ -75,6 +75,7 @@ def leer():
     if not isinstance(d, dict) or not isinstance(d.get("dias", {}), dict):
         raise RuntimeError(f"{archivo()} no tiene el formato esperado. Hay copias en {DATOS / 'copias'}.")
     d.setdefault("objetivo", 40)
+    d.setdefault("comparar", "descansos")
     d.setdefault("referencias", json.loads(json.dumps(REFERENCIAS)))
     d.setdefault("dias", {})
     return d
@@ -241,7 +242,13 @@ def editar(d, fecha, tramos):
     return d
 
 
-def ajustes(d, objetivo):
+def ajustes(d, objetivo=None, comparar=None):
+    if comparar is not None:
+        if comparar not in ("descansos", "neto"):
+            raise ValueError("Se compara «con descansos» o «neto».")
+        d["comparar"] = comparar
+        if objetivo is None:
+            return d
     if isinstance(objetivo, bool) or not isinstance(objetivo, (int, float)) or not 1 <= objetivo <= 80:
         raise ValueError("El objetivo semanal debe estar entre 1 y 80 horas.")
     d["objetivo"] = objetivo
@@ -343,7 +350,7 @@ class Peticion(BaseHTTPRequestHandler):
                     cerrar_anteriores(d, ahora().date().isoformat())
                     editar(d, cuerpo.get("fecha"), cuerpo.get("tramos"))
                 elif ruta == "/api/ajustes":
-                    ajustes(d, cuerpo.get("objetivo"))
+                    ajustes(d, cuerpo.get("objetivo"), cuerpo.get("comparar"))
                 elif ruta == "/api/referencias":
                     referencias(d, cuerpo.get("referencias"))
                 else:

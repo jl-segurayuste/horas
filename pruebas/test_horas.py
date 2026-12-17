@@ -19,9 +19,9 @@ def entorno(monkeypatch, tmp_path):
     RELOJ[0] = dt.datetime(2026, 12, 15, 8, 0, 0)
 
 
-def a(d, que, hora, motivo=""):
+def a(d, que, hora, motivo="", nota=""):
     RELOJ[0] = RELOJ[0].replace(hour=int(hora[:2]), minute=int(hora[3:5]))
-    return h.accion(d, que, motivo)
+    return h.accion(d, que, motivo, nota)
 
 
 def test_jornada_completa_con_pausa_y_retomada():
@@ -171,3 +171,39 @@ def test_servidor_protege_y_valida(servidor):
     h.archivo().write_text("{roto", "utf-8")
     codigo, datos = servidor("GET", "/api/datos")
     assert codigo == 500 and "copias" in datos["error"]
+
+
+def test_notas_cambio_de_tarea_y_reanudar_sigue_con_la_misma():
+    d = h.leer()
+    a(d, "empezar", "08:00")
+    h.accion(d, "cambiar", nota="Correo")  # recién empezado: solo pone la nota
+    a(d, "cambiar", "09:00", nota="Informe")
+    a(d, "cambiar", "09:01", nota="Informe")  # misma tarea: nada
+    a(d, "pausar", "10:00", "Café")
+    a(d, "reanudar", "10:10")
+    a(d, "terminar", "11:00")
+    dia = d["dias"]["2026-12-15"]
+    assert dia["tramos"] == [["08:00:00", "09:00:00", "Correo"], ["09:00:00", "10:00:00", "Informe"], ["10:10:00", "11:00:00", "Informe"]]
+    assert dia["pausas"] == [["10:00:00", "10:10:00", "Café"]]
+    with pytest.raises(ValueError):
+        a(d, "cambiar", "12:00", nota="Otra")
+
+
+def test_anotar_tramos_y_pausas_y_editar_conserva_notas():
+    d = h.leer()
+    a(d, "empezar", "08:00")
+    a(d, "pausar", "10:00", "Otro")
+    a(d, "reanudar", "10:30")
+    a(d, "terminar", "12:00")
+    h.anotar(d, "2026-12-15", "tramo", 1, "  Reunión   de equipo ")
+    h.anotar(d, "2026-12-15", "pausa", 0, "Guardería")
+    dia = d["dias"]["2026-12-15"]
+    assert dia["tramos"][1] == ["10:30:00", "12:00:00", "Reunión de equipo"] and dia["pausas"][0][2] == "Guardería"
+    h.anotar(d, "2026-12-15", "tramo", 1, "")
+    assert dia["tramos"][1] == ["10:30:00", "12:00:00"]
+    for malo in [("tramo", 5), ("pausa", True), ("nada", 0)]:
+        with pytest.raises(ValueError):
+            h.anotar(d, "2026-12-15", malo[0], malo[1], "x")
+    h.editar(d, "2026-12-15", [["08:00", "10:00", "Correo"], ["10:30", "12:15"]])
+    dia = d["dias"]["2026-12-15"]
+    assert dia["tramos"] == [["08:00:00", "10:00:00", "Correo"], ["10:30:00", "12:15:00"]] and dia["pausas"][0][2] == "Guardería"

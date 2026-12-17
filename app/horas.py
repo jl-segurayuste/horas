@@ -116,21 +116,41 @@ def cerrar_anteriores(d, hoy):
         dia["revisar"] = True
 
 
-def accion(d, que, motivo=""):
+def texto(x, largo):
+    return " ".join(str(x or "").split())[:largo]
+
+
+def tramo(i, f, nota=""):
+    return [i, f, nota] if nota else [i, f]
+
+
+def accion(d, que, motivo="", nota=""):
     t = ahora()
     hoy, h = t.date().isoformat(), t.strftime("%H:%M:%S")
     cerrar_anteriores(d, hoy)
     dia = d["dias"].get(hoy) or {"tramos": [], "pausas": [], "fin": False}
     e = estado(dia)
-    motivo = (motivo or "Otro").strip()[:40] or "Otro"
+    motivo = texto(motivo, 40) or "Otro"
+    nota = texto(nota, 80)
+    previa = dia["tramos"][-1][2] if dia["tramos"] and len(dia["tramos"][-1]) > 2 else ""
     if que == "empezar" and e == "sin_empezar":
-        dia["tramos"].append([h, None])
+        dia["tramos"].append(tramo(h, None, nota))
     elif que == "pausar" and e == "trabajando":
         dia["tramos"][-1][1] = h
         dia["pausas"].append([h, None, motivo])
     elif que == "reanudar" and e == "pausa":
         dia["pausas"][-1][1] = h
-        dia["tramos"].append([h, None])
+        dia["tramos"].append(tramo(h, None, nota or previa))
+    elif que == "cambiar" and e == "trabajando":
+        # Otra tarea desde ahora, sin pausa. Si el tramo acaba de empezar (o no tenía nota), solo se le pone la nota.
+        ultimo = dia["tramos"][-1]
+        if not nota:
+            raise ValueError("Escribe en qué vas a trabajar.")
+        if not previa or seg(h) - seg(ultimo[0]) < 120:
+            dia["tramos"][-1] = tramo(ultimo[0], None, nota)
+        elif nota != previa:
+            ultimo[1] = h
+            dia["tramos"].append(tramo(h, None, nota))
     elif que == "terminar" and e in ("trabajando", "pausa"):
         if e == "trabajando":
             dia["tramos"][-1][1] = h
@@ -139,11 +159,29 @@ def accion(d, que, motivo=""):
         dia["fin"] = True
     elif que == "retomar" and e == "terminado":
         dia["pausas"].append([dia["tramos"][-1][1], h, "Retomada"])
-        dia["tramos"].append([h, None])
+        dia["tramos"].append(tramo(h, None, nota))
         dia["fin"] = False
     else:
         raise ValueError(f"Ahora no se puede «{que}» (estado: {e.replace('_', ' ')}).")
     d["dias"][hoy] = dia
+    return d
+
+
+def seg(h):
+    a, b, c = (h + ":00")[:8].split(":")
+    return int(a) * 3600 + int(b) * 60 + int(c)
+
+
+def anotar(d, fecha, tipo, n, txt):
+    """Pone la nota de un tramo de trabajo o el motivo de una pausa."""
+    dia = d["dias"].get(fecha) if isinstance(fecha, str) else None
+    lista = dia and dia.get({"tramo": "tramos", "pausa": "pausas"}.get(tipo, ""))
+    if not lista or isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < len(lista):
+        raise ValueError("No existe ese tramo.")
+    if tipo == "tramo":
+        lista[n] = tramo(lista[n][0], lista[n][1], texto(txt, 80))
+    else:
+        lista[n][2] = texto(txt, 40) or "Otro"
     return d
 
 
@@ -159,9 +197,10 @@ def editar(d, fecha, tramos):
         raise ValueError("Faltan los tramos del día.")
     limpio = []
     for n, tr in enumerate(tramos):
-        if not isinstance(tr, list) or len(tr) != 2:
+        if not isinstance(tr, list) or len(tr) not in (2, 3):
             raise ValueError("Tramo no válido.")
-        i, f = tr
+        i, f = tr[:2]
+        nota = texto(tr[2], 80) if len(tr) == 3 else ""
         ultimo = n == len(tramos) - 1
         if not isinstance(i, str) or not HORA.match(i):
             raise ValueError(f"Hora de inicio no válida en el tramo {n + 1}.")
@@ -174,7 +213,7 @@ def editar(d, fecha, tramos):
             raise ValueError(f"En el tramo {n + 1} el fin debe ser posterior al inicio.")
         if limpio and i < limpio[-1][1]:
             raise ValueError(f"El tramo {n + 1} se solapa con el anterior o no está en orden.")
-        limpio.append([i, f])
+        limpio.append(tramo(i, f, nota))
     if not limpio:
         d["dias"].pop(fecha, None)
         return d
@@ -257,7 +296,9 @@ class Peticion(BaseHTTPRequestHandler):
             with CERROJO:
                 d = leer()
                 if ruta == "/api/accion":
-                    accion(d, cuerpo.get("accion"), cuerpo.get("motivo", ""))
+                    accion(d, cuerpo.get("accion"), cuerpo.get("motivo", ""), cuerpo.get("nota", ""))
+                elif ruta == "/api/nota":
+                    anotar(d, cuerpo.get("fecha"), cuerpo.get("tipo"), cuerpo.get("n"), cuerpo.get("texto", ""))
                 elif ruta == "/api/dia":
                     cerrar_anteriores(d, ahora().date().isoformat())
                     editar(d, cuerpo.get("fecha"), cuerpo.get("tramos"))

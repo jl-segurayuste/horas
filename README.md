@@ -30,6 +30,9 @@ Las capturas usan datos inventados.
 - **Mes y año**: media por día, semanas por encima y por debajo del objetivo y una gráfica por semanas.
 - **Análisis**: puntos de mejora sacados de tus datos (últimas 4 o 12 semanas, o el año): cuánto tiempo trabajas en bloques largos sin interrupciones, en qué se van las pausas, qué día de la semana rindes menos, a qué horas trabajas más, cuántas veces retomas la jornada, si después de un día muy largo el siguiente cunde menos y cómo evoluciona todo eso.
 - **Motivo libre**: al pausar con «Otro» puedes escribir qué es (una llamada, un recado…), y aparece así en el análisis.
+- **En qué trabajas**: mientras trabajas escribes en qué estás; «Cambiar de tarea» empieza otra desde ese momento sin contar pausa. Al reanudar sigues con la misma salvo que escribas otra.
+- **Vista Día**: el día momento a momento, con una franja de principio a fin (trabajo por tarea y pausas por motivo), en qué se fue el trabajo y por qué paraste. Con ✎ anotas o corriges la tarea de cualquier rato o el motivo de cualquier pausa, también de días pasados.
+- **Semana con franjas**: cada día de la semana se ve como una franja; al pasar el ratón dice qué fue cada rato, y al pulsar el día se abre entero. El análisis suma también **en qué se va el trabajo** por tarea.
 - **Correcciones**: cualquier día se puede editar. Si un día te olvidas de pulsar «Terminar», se cierra a las 23:59 y te avisa para que pongas la hora real.
 - **Seis estilos a elegir** desde la esquina superior derecha: Original, Reloj de fichar, Suizo, Terminal, Brutalista y Esfera. Cada equipo recuerda el suyo.
 - **Tus datos son tuyos**: se guardan en un archivo de tu equipo, con una copia de seguridad de cada día. Nada sale a internet.

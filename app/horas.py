@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import unicodedata
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -75,7 +76,14 @@ def leer():
     if not isinstance(d, dict) or not isinstance(d.get("dias", {}), dict):
         raise RuntimeError(f"{archivo()} no tiene el formato esperado. Hay copias en {DATOS / 'copias'}.")
     d.setdefault("objetivo", 40)
+    d.setdefault("dias", {})
     d.setdefault("comparar", "descansos")
+    if "tareas" not in d:  # la primera vez, las tareas que ya estaban anotadas
+        d["tareas"] = []
+        for f in sorted(d["dias"]):
+            for x in d["dias"][f].get("tramos", []):
+                if len(x) > 2 and x[2]:
+                    recordar(d, x[2])
     d.setdefault("referencias", json.loads(json.dumps(REFERENCIAS)))
     d.setdefault("dias", {})
     return d
@@ -135,6 +143,37 @@ def texto(x, largo):
     return " ".join(str(x or "").split())[:largo]
 
 
+def clave(x):
+    return "".join(c for c in unicodedata.normalize("NFD", x) if not unicodedata.combining(c)).casefold()
+
+
+def recordar(d, nota):
+    """Guarda la tarea en la lista de tareas (la más reciente primero) y devuelve su nombre guardado."""
+    if not nota:
+        return nota
+    lista = d.setdefault("tareas", [])
+    previa = next((t for t in lista if clave(t) == clave(nota)), None)
+    nota = previa or nota
+    if previa:
+        lista.remove(previa)
+    lista.insert(0, nota)
+    del lista[60:]
+    return nota
+
+
+def tareas(d, lista):
+    """Sustituye la lista de tareas guardadas (para quitar o renombrar)."""
+    if not isinstance(lista, list) or len(lista) > 60:
+        raise ValueError("Lista de tareas no válida.")
+    limpia = []
+    for t in lista:
+        t = texto(t, 80) if isinstance(t, str) else ""
+        if t and all(clave(t) != clave(x) for x in limpia):
+            limpia.append(t)
+    d["tareas"] = limpia
+    return d
+
+
 def tramo(i, f, nota=""):
     return [i, f, nota] if nota else [i, f]
 
@@ -146,7 +185,7 @@ def accion(d, que, motivo="", nota=""):
     dia = d["dias"].get(hoy) or {"tramos": [], "pausas": [], "fin": False}
     e = estado(dia)
     motivo = texto(motivo, 40) or "Otro"
-    nota = texto(nota, 80)
+    nota = recordar(d, texto(nota, 80))
     previa = dia["tramos"][-1][2] if dia["tramos"] and len(dia["tramos"][-1]) > 2 else ""
     if que == "empezar" and e == "sin_empezar":
         dia["tramos"].append(tramo(h, None, nota))
@@ -194,7 +233,7 @@ def anotar(d, fecha, tipo, n, txt):
     if not lista or isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < len(lista):
         raise ValueError("No existe ese tramo.")
     if tipo == "tramo":
-        lista[n] = tramo(lista[n][0], lista[n][1], texto(txt, 80))
+        lista[n] = tramo(lista[n][0], lista[n][1], recordar(d, texto(txt, 80)))
     else:
         lista[n][2] = texto(txt, 40) or "Otro"
     return d
@@ -215,7 +254,7 @@ def editar(d, fecha, tramos):
         if not isinstance(tr, list) or len(tr) not in (2, 3):
             raise ValueError("Tramo no válido.")
         i, f = tr[:2]
-        nota = texto(tr[2], 80) if len(tr) == 3 else ""
+        nota = recordar(d, texto(tr[2], 80)) if len(tr) == 3 else ""
         ultimo = n == len(tramos) - 1
         if not isinstance(i, str) or not HORA.match(i):
             raise ValueError(f"Hora de inicio no válida en el tramo {n + 1}.")
@@ -351,6 +390,8 @@ class Peticion(BaseHTTPRequestHandler):
                     editar(d, cuerpo.get("fecha"), cuerpo.get("tramos"))
                 elif ruta == "/api/ajustes":
                     ajustes(d, cuerpo.get("objetivo"), cuerpo.get("comparar"))
+                elif ruta == "/api/tareas":
+                    tareas(d, cuerpo.get("tareas"))
                 elif ruta == "/api/referencias":
                     referencias(d, cuerpo.get("referencias"))
                 else:

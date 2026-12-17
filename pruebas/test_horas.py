@@ -231,3 +231,25 @@ def test_comparar_con_descansos_o_neto():
         h.ajustes(d, comparar="bruto")
     with pytest.raises(ValueError):
         h.ajustes(d)
+
+
+def test_tareas_guardadas_sin_duplicados():
+    d = h.leer()
+    assert d["tareas"] == []
+    a(d, "empezar", "08:00", nota="Revisión de código")
+    a(d, "cambiar", "09:00", nota="Correo")
+    a(d, "cambiar", "10:00", nota="revision de CODIGO")
+    dia = d["dias"]["2026-12-15"]
+    assert dia["tramos"][-1] == ["10:00:00", None, "Revisión de código"]
+    assert d["tareas"] == ["Revisión de código", "Correo"]
+    h.anotar(d, "2026-12-15", "tramo", 1, "Informe")
+    assert d["tareas"][0] == "Informe"
+    h.tareas(d, ["Correo", " correo ", "", 5, "Informe"])
+    assert d["tareas"] == ["Correo", "Informe"]
+    with pytest.raises(ValueError):
+        h.tareas(d, "Correo")
+
+
+def test_tareas_se_rellenan_con_las_ya_anotadas(tmp_path):
+    (tmp_path / "horas.json").write_text(json.dumps({"dias": {"2026-12-14": {"tramos": [["08:00:00", "09:00:00", "A"], ["09:00:00", "10:00:00", "B"]], "pausas": [], "fin": True}}}))
+    assert h.leer()["tareas"] == ["B", "A"]

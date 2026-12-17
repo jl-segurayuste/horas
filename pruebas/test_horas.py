@@ -253,3 +253,17 @@ def test_tareas_guardadas_sin_duplicados():
 def test_tareas_se_rellenan_con_las_ya_anotadas(tmp_path):
     (tmp_path / "horas.json").write_text(json.dumps({"dias": {"2026-12-14": {"tramos": [["08:00:00", "09:00:00", "A"], ["09:00:00", "10:00:00", "B"]], "pausas": [], "fin": True}}}))
     assert h.leer()["tareas"] == ["B", "A"]
+
+
+def test_dias_libres():
+    d = h.leer()
+    assert d["libres"] == {}
+    h.libres(d, ["2026-12-24", "2026-12-25"], "vacaciones", "  Navidad ")
+    assert d["libres"]["2026-12-25"] == {"tipo": "vacaciones", "nota": "Navidad"}
+    h.libres(d, ["2026-12-25"], "festivo")
+    assert d["libres"]["2026-12-25"]["tipo"] == "festivo"
+    h.libres(d, ["2026-12-24"], None)
+    assert list(d["libres"]) == ["2026-12-25"]
+    for malo in [([], "festivo"), (["2026-02-30"], "festivo"), (["2026-12-24"], "puente"), ("2026-12-24", "festivo")]:
+        with pytest.raises(ValueError):
+            h.libres(d, *malo)

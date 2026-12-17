@@ -78,6 +78,7 @@ def leer():
     d.setdefault("objetivo", 40)
     d.setdefault("dias", {})
     d.setdefault("comparar", "descansos")
+    d.setdefault("libres", {})
     if "tareas" not in d:  # la primera vez, las tareas que ya estaban anotadas
         d["tareas"] = []
         for f in sorted(d["dias"]):
@@ -302,6 +303,27 @@ def minutos(x, campo, maximo=600, vacio=True):
     return x
 
 
+TIPOS_LIBRE = ("festivo", "vacaciones", "permiso")
+
+
+def libres(d, fechas, tipo, nota=""):
+    """Marca (o, con tipo None, desmarca) días libres: no se trabaja y el objetivo de esa semana baja."""
+    if not isinstance(fechas, list) or not 1 <= len(fechas) <= 400:
+        raise ValueError("Indica entre 1 y 400 días.")
+    if tipo is not None and tipo not in TIPOS_LIBRE:
+        raise ValueError("El tipo debe ser festivo, vacaciones o permiso.")
+    for f in fechas:
+        if not isinstance(f, str) or not FECHA.match(f):
+            raise ValueError("Fecha no válida.")
+        dt.date.fromisoformat(f)
+    for f in fechas:
+        if tipo is None:
+            d["libres"].pop(f, None)
+        else:
+            d["libres"][f] = {"tipo": tipo, "nota": texto(nota, 60)}
+    return d
+
+
 def referencias(d, ref):
     """Sustituye los valores de referencia de las pausas."""
     if not isinstance(ref, dict) or not isinstance(ref.get("motivos"), dict) or len(ref["motivos"]) > 40:
@@ -390,6 +412,8 @@ class Peticion(BaseHTTPRequestHandler):
                     editar(d, cuerpo.get("fecha"), cuerpo.get("tramos"))
                 elif ruta == "/api/ajustes":
                     ajustes(d, cuerpo.get("objetivo"), cuerpo.get("comparar"))
+                elif ruta == "/api/libres":
+                    libres(d, cuerpo.get("fechas"), cuerpo.get("tipo"), cuerpo.get("nota", ""))
                 elif ruta == "/api/tareas":
                     tareas(d, cuerpo.get("tareas"))
                 elif ruta == "/api/referencias":

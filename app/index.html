@@ -146,6 +146,12 @@ MOTIVOS=()=>[...BASE,...Object.keys(REFS().motivos).filter(x=>!BASE.some(b=>norm
 // Pausas cortas: todo lo que no es comida ni obligación.
 corta=m=>m!=="Retomada"&&norm(m)!=="comida"&&refDe(m)?.tipo!=="obligacion",
 mins=x=>`${Math.round(x/60)} min`,exceso=(t,lim)=>lim&&t>lim*60+59?t-lim*60:0;
+// --- días libres: festivos, vacaciones y permisos rebajan el objetivo de su semana ---
+const LIBRE={festivo:"Festivo",vacaciones:"Vacaciones",permiso:"Permiso"},libre=f=>(D.libres||{})[f],
+objDia=f=>fd(f).getDay()%6&&!libre(f)?obj()/5:0,objS=l=>rango(l,7).reduce((s,f)=>s+objDia(f),0),
+hO=s=>`${String(+(s/3600).toFixed(1)).replace(".",",")} h`,
+nLib=l=>rango(l,7).filter(f=>fd(f).getDay()%6&&libre(f)).length,
+libTxt=f=>{const x=libre(f);return x?`${LIBRE[x.tipo]}${x.nota?" · "+esc(x.nota):""}`:""};
 // --- lo que cuenta para el objetivo: lo trabajado más los descansos hasta su referencia (si se compara «con descansos») ---
 const COMP=()=>D.comparar!=="neto";
 function credito(f){const d=D.dias[f];if(!d||!COMP())return 0;const R=REFS(),por=new Map,vivo=f===hoyIso();
@@ -172,16 +178,17 @@ function HOY(){const f=hoyIso(),e=estado(f),d=D.dias[f],{t,p}=tiempos(f),lu=lune
  ${e==="trabajando"?`<button class="b peq" id="cambia">${actual?"⇄ Cambiar de tarea":"✓ Anotar"}</button>`:""}</div>
  ${(D.tareas||[]).filter(x=>norm(x)!==norm(actual)).length?`<div class="chips">${(D.tareas||[]).filter(x=>norm(x)!==norm(actual)).slice(0,12).map(x=>`<button class="b peq" data-ta="${esc(x)}" title="${e==="trabajando"?"Cambiar a esta tarea":"Empezar con esta tarea"}">${esc(x)}</button>`).join("")}</div>`:""}
  ${e==="trabajando"&&actual?'<div class="s" style="margin-top:4px">Lo que escribas cuenta desde ahora. Para corregir un rato ya pasado, usa ✎ en la lista de abajo.</div>':""}`;
- return`${avisos.map(([f2])=>`<section class="aviso fila sep"><div><b>El ${largo(f2)} no se pulsó «Terminar».</b><div class="s">Se ha cerrado a las 23:59; corrige la hora de fin real.</div></div><button class="b peq" data-e="${f2}">Corregir</button></section>`).join("")}
+ return`${libre(f)?`<section class="aviso"><b>Hoy: ${libTxt(f)}.</b> <span class="s">No cuenta para el objetivo de la semana; si trabajas, las horas suman igual.</span></section>`:""}${avisos.map(([f2])=>`<section class="aviso fila sep"><div><b>El ${largo(f2)} no se pulsó «Terminar».</b><div class="s">Se ha cerrado a las 23:59; corrige la hora de fin real.</div></div><button class="b peq" data-e="${f2}">Corregir</button></section>`).join("")}
  <section><div class="fila sep"><span class="estado ${e}"><i></i>${NOMBRE[e]}${pausa?` · ${esc(pausa[2])} desde las ${pausa[0].slice(0,5)}`:""}</span><span class="s">${largo(f)}</span></div>
  <svg class="esf" viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="96" fill="none" stroke="var(--l)" stroke-width="10"/><circle id="aro" cx="110" cy="110" r="96" fill="none" stroke="var(--t)" stroke-width="10" stroke-dasharray="${aro(t)}" transform="rotate(-90 110 110)"/><g stroke="var(--s)" stroke-width="2"><line x1="110" y1="22" x2="110" y2="34"/><line x1="198" y1="110" x2="186" y2="110"/><line x1="110" y1="198" x2="110" y2="186"/><line x1="22" y1="110" x2="34" y2="110"/></g></svg>
  <div class="grande" id="reloj">${hms(t)}</div><div class="s" id="sub">${sub(f)}</div>
  ${que}<div class="botones">${bt}</div><div id="motivos"></div></section>
  <section><div class="fila sep"><h2>Esta semana</h2><span class="s">${corto(lu)} – ${corto(suma(lu,6))}</span></div>
- <div class="fila sep"><b style="font-size:22px" id="semT">${dos(sem,netoDe(rango(lu,7)),hm)}</b><span id="semD">${sem>=obj()?`${dif(sem-obj())} sobre ${D.objetivo} h`:`faltan ${hm(obj()-sem)} para ${D.objetivo} h`}</span></div>
- <div class="barra prog ${sem>=obj()?"over":""}" style="margin-top:10px"><span id="semB" style="width:${Math.min(100,sem/obj()*100)}%"></span></div></section>
+ <div class="fila sep"><b style="font-size:22px" id="semT">${dos(sem,netoDe(rango(lu,7)),hm)}</b><span id="semD">${semD(sem,lu)}</span></div>
+ <div class="barra prog ${sem>=objS(lu)?"over":""}" style="margin-top:10px"><span id="semB" style="width:${Math.min(100,sem/Math.max(1,objS(lu))*100)}%"></span></div>${nLib(lu)?`<p class="s" style="margin:8px 0 0">Objetivo de esta semana: ${hO(objS(lu))} (${nLib(lu)} día${nLib(lu)>1?"s":""} libre${nLib(lu)>1?"s":""}).</p>`:""}</section>
  <section><div class="fila sep"><h2>Hoy</h2><div class="fila">${d?`<button class="b peq" data-dd="${f}">Ver el día</button>`:""}<button class="b peq" data-e="${f}">${d?"Corregir horas":"Ya empecé: anotar horas"}</button></div></div>
  ${d?franja(f,lo,hi)+eje(lo,hi):""}${linea(f)||'<div class="s">Aún no has empezado.</div>'}</section>`}
+const semD=(sem,lu)=>{const o=objS(lu);return sem>=o?`${dif(sem-o)} sobre ${hO(o)}`:`faltan ${hm(o-sem)} para ${hO(o)}`};
 const aro=t=>`${(Math.min(1,t/(8*3600))*603.2).toFixed(1)} 603.2`;
 function largo(f){const d=fd(f);return`${["domingo","lunes","martes","miércoles","jueves","viernes","sábado"][d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]}`}
 function sub(f){const d=D.dias[f],{p}=tiempos(f);if(!d)return"Pulsa «Empezar» cuando empieces a trabajar.";
@@ -196,8 +203,10 @@ function aviso(e){const dur=finE(e)-seg(e.i);if(e.tipo==="tramo"){const sp=REFS(
   return sp&&dur>sp*60?`<span class="s menos" title="Más de ${hmr(sp*60)} sin parar">sin parar</span>`:""}
  const r=refDe(e.txt),x=r&&e.x?exceso(dur,r.vez):0;return x?`<span class="s menos" title="Referencia: unos ${r.vez} min por vez">+${mins(x)}</span>`:""}
 function DIA(){const f=refDia||hoyIso(),d=D.dias[f],{t,p}=tiempos(f),ev=eventos(f);
- const cab=`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-dn="-1">‹</button><b>${largo(f)} ${fd(f).getFullYear()}</b><button class="b peq" data-dn="1" ${f>=hoyIso()?"disabled":""}>›</button></div>
- <div class="fila"><button class="b peq" data-dn="0">Hoy</button><button class="b peq" data-e="${f}">${d?"Corregir horas":"Añadir horas"}</button></div></div></section>`;
+ const cab=`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-dn="-1">‹</button><b>${largo(f)} ${fd(f).getFullYear()}</b><button class="b peq" data-dn="1">›</button></div>
+ <div class="fila"><button class="b peq" data-dn="0">Hoy</button>${f<=hoyIso()?`<button class="b peq" data-e="${f}">${d?"Corregir horas":"Añadir horas"}</button>`:""}</div></div></section>
+ <section class="fila sep ${libre(f)?"aviso":""}">${libre(f)?`<div><b>${libTxt(f)}</b><div class="s">Día libre: no cuenta para el objetivo de su semana${fd(f).getDay()%6?` (que baja ${hO(obj()/5)})`:""}.</div></div><button class="b peq" data-lq="${f}">Quitar</button>`
+  :`<span class="s">¿Día libre?</span><div class="fila"><input id="lnota" maxlength="60" placeholder="Nota (opcional)" style="width:200px">${Object.entries(LIBRE).map(([k,v])=>`<button class="b peq" data-lt="${k}" data-lf="${f}">${v}</button>`).join("")}</div>`}</section>`;
  if(!d)return cab+`<section class="s">Este día no hay nada anotado.</section>`;
  const[lo,hi]=limites([f]),tar=new Map,mo=new Map;let anot=0;
  for(const e of ev){const dur=finE(e)-seg(e.i);if(e.tipo==="tramo"){tar.set(e.txt,(tar.get(e.txt)||0)+dur);if(e.txt)anot+=dur}
@@ -218,19 +227,19 @@ function DIA(){const f=refDia||hoyIso(),d=D.dias[f],{t,p}=tiempos(f),ev=eventos(
  <section><h2>Por qué paraste</h2>${ml.length?`<table>${ml.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n s">${o.n} ${o.n===1?"vez":"veces"}</td><td class="n"><b>${hc(o.t)}</b></td><td class="n s">${refTxt(k,o.t)}</td><td style="width:40%"><div class="barra"><span style="width:${o.t/Math.max(...ml.map(x=>x[1].t))*100}%;background:var(--p)"></span></div></td></tr>`).join("")}</table>`:'<div class="s">Sin pausas.</div>'}</section>`}
 function SEM(){const lu=lunes(ref),fs=rango(lu,7),tot=totalDe(fs),[lo,hi]=limites(fs),dias=fs.filter(f=>D.dias[f]).length;
  return`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-n="-7">‹</button><b>${corto(lu)} – ${corto(suma(lu,6))} ${suma(lu,6).getFullYear()}</b><button class="b peq" data-n="7">›</button></div><button class="b peq" data-n="0">Esta semana</button></div></section>
- <section><div class="kpis"><div class="kpi"><span class="s">Total trabajado</span><b>${dos(tot,netoDe(fs))}</b></div><div class="kpi"><span class="s">Frente a ${D.objetivo} h</span><b>${dif(tot-obj())}</b></div>
+ <section><div class="kpis"><div class="kpi"><span class="s">Total trabajado</span><b>${dos(tot,netoDe(fs))}</b></div><div class="kpi"><span class="s">Frente a ${hO(objS(lu))}${nLib(lu)?` <span title="Objetivo rebajado por ${nLib(lu)} día(s) libre(s)">(${nLib(lu)} libre${nLib(lu)>1?"s":""})</span>`:""}</span><b>${dif(tot-objS(lu))}</b></div>
  <div class="kpi"><span class="s">Días trabajados</span><b>${dias}</b></div><div class="kpi"><span class="s">Media por día trabajado</span><b>${dias?hc(tot/dias):"–"}</b></div></div>
- <div class="barra prog ${tot>=obj()?"over":""}" style="margin-top:14px"><span style="width:${Math.min(100,tot/obj()*100)}%"></span></div></section>
+ <div class="barra prog ${tot>=objS(lu)?"over":""}" style="margin-top:14px"><span style="width:${Math.min(100,tot/Math.max(1,objS(lu))*100)}%"></span></div></section>
  <section><table><tr><th>Día</th><th>Inicio</th><th>Fin</th><th class="n">Pausas</th><th class="n">Trabajado</th><th style="width:36%">${eje(lo,hi)}</th><th></th></tr>
- ${fs.map((f,k)=>{const d=D.dias[f],{t,p}=tiempos(f);return`<tr class="${k>4?"finde":""} ${f===hoyIso()?"hoy":""}"><td>${d?`<button class="lnk" data-dd="${f}">${DS[k]} ${fd(f).getDate()}</button>`:`${DS[k]} ${fd(f).getDate()}`}</td>
-  <td>${d?d.tramos[0][0].slice(0,5):"–"}</td><td>${d?(d.tramos.at(-1)[1]||"…").slice(0,5):"–"}</td><td class="n s">${d?hc(p):""}</td><td class="n"><b>${d?dos(cuenta(f),t):""}</b></td>
+ ${fs.map((f,k)=>{const d=D.dias[f],{t,p}=tiempos(f);return`<tr class="${k>4?"finde":""} ${f===hoyIso()?"hoy":""}"><td><button class="lnk" data-dd="${f}">${DS[k]} ${fd(f).getDate()}</button></td>
+  <td>${d?d.tramos[0][0].slice(0,5):libre(f)?`<span class="s">${libTxt(f)}</span>`:"–"}</td><td>${d?(d.tramos.at(-1)[1]||"…").slice(0,5):"–"}</td><td class="n s">${d?hc(p):""}</td><td class="n"><b>${d?dos(cuenta(f),t):""}</b></td>
   <td>${d?franja(f,lo,hi):""}</td>
   <td class="n">${f<=hoyIso()?`<button class="b peq" data-e="${f}">${d?"Editar":"Añadir"}</button>`:""}</td></tr>`}).join("")}</table>
  <p class="s">Cada franja es el día de principio a fin: trabajo y pausas. Pasa el ratón para ver qué fue cada rato; pulsa el día para verlo entero. Los fines de semana cuentan en el total de la semana.</p></section>`}
 function semanasDe(a,b){const r=[];for(let l=lunes(a);l<=b;l=suma(l,7))r.push(l);return r}
 function filaSemana(l){const fs=rango(l,7),t=totalDe(fs),en=fs.filter(f=>D.dias[f]).length,abierta=iso(suma(l,6))>=hoyIso();
- return`<tr class="${abierta&&iso(l)<=hoyIso()?"hoy":""}"><td>${corto(l)} – ${corto(suma(l,6))}</td><td class="n">${en}</td><td class="n"><b>${dos(t,netoDe(fs))}</b></td><td class="n">${en?dif(t-obj()):""}${abierta&&en?' <span class="s">(en curso)</span>':""}</td>
- <td style="width:28%"><div class="barra ${t>=obj()?"over":""}"><span style="width:${Math.min(100,t/(obj()*1.25)*100)}%"></span><i class="meta" style="left:80%"></i></div></td><td class="n"><button class="b peq" data-s="${iso(l)}">Ver</button></td></tr>`}
+ return`<tr class="${abierta&&iso(l)<=hoyIso()?"hoy":""}"><td>${corto(l)} – ${corto(suma(l,6))}</td><td class="n">${en}</td><td class="n"><b>${dos(t,netoDe(fs))}</b></td><td class="n">${en?dif(t-objS(l)):""}${nLib(l)?` <span class="s" title="Objetivo: ${hO(objS(l))}">(${nLib(l)} libre${nLib(l)>1?"s":""})</span>`:""}${abierta&&en?' <span class="s">(en curso)</span>':""}</td>
+ <td style="width:28%"><div class="barra ${t>=objS(l)?"over":""}"><span style="width:${Math.min(100,t/(obj()*1.25)*100)}%"></span><i class="meta" style="left:${objS(l)/(obj()*1.25)*100}%"></i></div></td><td class="n"><button class="b peq" data-s="${iso(l)}">Ver</button></td></tr>`}
 function MES(){const a=new Date(ref.getFullYear(),ref.getMonth(),1),z=new Date(ref.getFullYear(),ref.getMonth()+1,0),fs=rango(a,z.getDate()),
  tot=totalDe(fs),dias=fs.filter(f=>D.dias[f]),sabs=dias.filter(f=>fd(f).getDay()%6===0).length;
  return`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-m="-1">‹</button><b>${MESES[a.getMonth()]} ${a.getFullYear()}</b><button class="b peq" data-m="1">›</button></div><button class="b peq" data-m="0">Este mes</button></div></section>
@@ -242,24 +251,33 @@ function MES(){const a=new Date(ref.getFullYear(),ref.getMonth(),1),z=new Date(r
 function calendario(a,z){const mx=10*3600;let h='<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">'+DS.map(x=>`<div class="s" style="text-align:center">${x}</div>`).join("");
  for(let k=0;k<(a.getDay()+6)%7;k++)h+="<div></div>";
  for(const f of rango(a,z.getDate())){const t=cuenta(f),al=Math.min(1,t/mx);
-  h+=`<button class="b peq" data-dd="${f}" ${f>hoyIso()?"disabled":""} style="padding:6px 4px;background:color-mix(in srgb,var(--a2) ${Math.round(al*70)}%,var(--c));${f===hoyIso()?"outline:2px solid var(--a)":""}"><div>${fd(f).getDate()}</div><div class="s" style="${al>.6?"color:#fff":""}">${t?hc(t):"&nbsp;"}</div></button>`}
+  const li=libre(f);h+=`<button class="b peq" data-dd="${f}" title="${li?libTxt(f):""}" style="padding:6px 4px;background:${li&&!t?"repeating-linear-gradient(135deg,color-mix(in srgb,var(--p) 22%,var(--c)) 0 6px,var(--c) 6px 12px)":`color-mix(in srgb,var(--a2) ${Math.round(al*70)}%,var(--c))`};${f===hoyIso()?"outline:2px solid var(--a)":""}"><div>${fd(f).getDate()}</div><div class="s" style="${al>.6?"color:#fff":""}">${t?hc(t):li?LIBRE[li.tipo]:"&nbsp;"}</div></button>`}
  return h+"</div>"}
 function ANIO(){const y=ref.getFullYear(),a=new Date(y,0,1),z=new Date(y,11,31),hoy=ya(),fin=z<hoy?z:hoy,
  todas=semanasDe(a,fin).filter(l=>rango(l,7).some(f=>f.startsWith(y))),p1=todas.findIndex(l=>totalDe(rango(l,7))>0),sems=p1<0?[]:todas.slice(p1),cerradas=sems.filter(l=>iso(suma(l,6))<hoyIso()),
  con=cerradas.filter(l=>totalDe(rango(l,7))>0),vals=con.map(l=>totalDe(rango(l,7))),tot=totalDe(rango(a,365+(y%4===0))),
- media=vals.length?vals.reduce((s,v)=>s+v,0)/vals.length:0,sobre=vals.filter(v=>v>=obj()).length;
+ media=vals.length?vals.reduce((s,v)=>s+v,0)/vals.length:0,sobre=con.filter((l,k)=>vals[k]>=objS(l)).length,
+ difM=vals.length?vals.reduce((s,v,k)=>s+v-objS(con[k]),0)/vals.length:0;
  return`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-y="-1">‹</button><b>${y}</b><button class="b peq" data-y="1">›</button></div>
  <label class="s">Objetivo semanal <input id="obj" type="number" min="1" max="80" step="0.5" value="${D.objetivo}" style="width:80px"> h</label>
  <label class="s" title="Con descansos: lo trabajado más el baño, el café y el desayuno hasta su referencia (nunca la comida ni las obligaciones). Neto: solo lo trabajado.">Comparar con <select id="cmp"><option value="descansos" ${COMP()?"selected":""}>Con descansos</option><option value="neto" ${COMP()?"":"selected"}>Neto</option></select></label></div></section>
  <section><div class="kpis"><div class="kpi"><span class="s">Total del año</span><b>${dos(tot,netoDe(rango(a,365+(y%4===0))))}</b></div><div class="kpi"><span class="s">Media semanal${vals.length?` (${vals.length} sem.)`:""}</span><b>${vals.length?hc(media):"–"}</b></div>
- <div class="kpi"><span class="s">Semanas ≥ ${D.objetivo} h</span><b class="mas">${sobre}</b></div><div class="kpi"><span class="s">Semanas &lt; ${D.objetivo} h</span><b class="menos">${vals.length-sobre}</b></div></div>
- ${vals.length?`<p class="s" style="margin:12px 0 0">En las semanas cerradas con trabajo haces de media <b>${dif(media-obj())}</b> frente a ${D.objetivo} h por semana.</p>`:""}</section>
- <section><h2>Horas por semana</h2>${grafica(sems)}</section>
+ <div class="kpi"><span class="s">Semanas en objetivo</span><b class="mas">${sobre}</b></div><div class="kpi"><span class="s">Semanas por debajo</span><b class="menos">${vals.length-sobre}</b></div></div>
+ ${vals.length?`<p class="s" style="margin:12px 0 0">En las semanas cerradas con trabajo haces de media <b>${dif(difM)}</b> frente al objetivo de cada semana (${D.objetivo} h, menos los días libres).</p>`:""}</section>
+ <section><h2>Horas por semana</h2>${grafica(sems)}</section>${editLibres(y)}
  <section><h2>Meses</h2><table><tr><th>Mes</th><th class="n">Días</th><th class="n">Horas</th><th class="n">Media por día</th><th></th></tr>
  ${MESES.map((m,k)=>{const fs=rango(new Date(y,k,1),new Date(y,k+1,0).getDate()),t=totalDe(fs),n=fs.filter(f=>D.dias[f]).length;
   return n?`<tr><td>${m}</td><td class="n">${n}</td><td class="n"><b>${dos(t,netoDe(fs))}</b></td><td class="n">${hc(t/n)}</td><td class="n"><button class="b peq" data-mm="${k}">Ver</button></td></tr>`:""}).join("")||'<tr><td colspan="5" class="s">Sin datos este año.</td></tr>'}</table></section>`}
+function editLibres(y){const L=Object.entries(D.libres||{}).filter(([f])=>f.startsWith(y)).sort(),
+ cnt=t=>L.filter(([f,x])=>x.tipo===t&&fd(f).getDay()%6).length;
+ return`<section id="libres"><h2>Días libres de ${y}</h2><p class="s" style="margin-top:-6px">Festivos, vacaciones y permisos: no cuentan para el objetivo de su semana (cada día laborable libre lo rebaja ${hO(obj()/5)}). También se marcan uno a uno desde la vista Día.</p>
+ <div class="fila"><label class="s">Desde <input type="date" id="ld"></label><label class="s">Hasta <input type="date" id="lh"></label>
+ <select id="lt">${Object.entries(LIBRE).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select><input id="ln" maxlength="60" placeholder="Nota (opcional)" style="width:180px"><button class="b peq pri" id="lad">Añadir</button></div>
+ <p class="s" style="margin:6px 0 0">Del rango solo se marcan los días de lunes a viernes.</p><p class="err" id="ler"></p>
+ ${L.length?`<p class="s">Este año: ${cnt("vacaciones")} día${cnt("vacaciones")===1?"":"s"} de vacaciones, ${cnt("festivo")} festivo${cnt("festivo")===1?"":"s"} y ${cnt("permiso")} de permiso (de lunes a viernes).</p>
+ <table>${L.map(([f,x])=>`<tr class="${f<hoyIso()?"s":""}"><td><button class="lnk" data-dd="${f}">${largo(f)}</button></td><td>${LIBRE[x.tipo]}</td><td class="s">${esc(x.nota||"")}</td><td class="n"><button class="b peq roj" data-lq="${f}">Quitar</button></td></tr>`).join("")}</table>`:'<div class="s">Ninguno marcado este año.</div>'}</section>`}
 function grafica(sems){if(!sems.length)return'<div class="s">Sin datos.</div>';const W=880,H=200,v=sems.map(l=>totalDe(rango(l,7))),mx=Math.max(obj()*1.3,...v),bw=Math.min(48,W/sems.length),y=x=>H-x/mx*H;
- return`<svg viewBox="0 -8 ${W} ${H+28}" style="width:100%;height:auto">${v.map((x,k)=>`<rect x="${k*bw+1}" y="${y(x)}" width="${Math.max(1,bw-2)}" height="${H-y(x)}" rx="2" fill="${x>=obj()?"var(--v)":"var(--a2)"}" data-s="${iso(sems[k])}" style="cursor:pointer"><title>${corto(sems[k])}: ${hc(x)}</title></rect>`).join("")}
+ return`<svg viewBox="0 -8 ${W} ${H+28}" style="width:100%;height:auto">${v.map((x,k)=>`<rect x="${k*bw+1}" y="${y(x)}" width="${Math.max(1,bw-2)}" height="${H-y(x)}" rx="2" fill="${x>=objS(sems[k])?"var(--v)":"var(--a2)"}" data-s="${iso(sems[k])}" style="cursor:pointer"><title>${corto(sems[k])}: ${hc(x)}${nLib(sems[k])?` (objetivo ${hO(objS(sems[k]))})`:""}</title></rect>${objS(sems[k])<obj()?`<line x1="${k*bw+1}" x2="${k*bw+bw-1}" y1="${y(objS(sems[k]))}" y2="${y(objS(sems[k]))}" stroke="var(--r)" stroke-width="2"/>`:""}`).join("")}
  <line x1="0" x2="${W}" y1="${y(obj())}" y2="${y(obj())}" stroke="var(--r)" stroke-dasharray="5 4"/><text x="${W-4}" y="${y(obj())-4}" text-anchor="end">${D.objetivo} h</text>
  ${sems.map((l,k)=>(k===0||l.getDate()<=7)?`<text x="${k*bw}" y="${H+16}">${MESES[l.getMonth()].slice(0,3)}</text>`:"").join("")}</svg>`}
 // --- análisis: dónde se va el tiempo y qué se puede mejorar ---
@@ -311,7 +329,7 @@ function ANA(){const{a,z,n,fs}=periodo(),nd=fs.length,ns=Math.max(1,n/7);
  if(largos.length>=2){const ms=media(sig.map(d=>d.t));obs.push(["menos",`${largos.length} días pasaron de 9 h 30.${sig.length>=2&&ms<mDia*.9?` El día laborable siguiente trabajaste de media ${hm(ms)}, menos que tu media (${hm(mDia)}): las jornadas largas se pagan después.`:" Las jornadas muy largas suelen pasar factura al día siguiente."}`])}
  const sd=desv(dias.filter(d=>d.k<5).map(d=>d.ini));if(sd>2700)obs.push(["p",`Tu hora de empezar varía bastante (±${Math.round(sd/60)} min). Empezar siempre a la misma hora ayuda a entrar en ritmo antes.`]);
  const sinN=(ta.get("")||0)/tot;if(sinN>.5)obs.push(["p",`Solo tienes anotado en qué fue el <b>${pct(1-sinN)}</b> de tu tiempo de trabajo. Escribe en «Hoy» en qué estás (o usa ✎ en la vista Día) para ver en qué se te va.`]);
- const semC=fs.reduce((s,f)=>s+cuenta(f),0)/ns,cd=COMP()?" (con descansos)":"",dv=semC-obj();if(dv<-2*3600)obs.push(["menos",`De media haces ${hm(semC)}${cd} por semana, ${hm(-dv)} por debajo de tu objetivo de ${D.objetivo} h.`]);
+ const semC=fs.reduce((s,f)=>s+cuenta(f),0)/ns,cd=COMP()?" (con descansos)":"",objP=rango(a,n).reduce((s,f)=>s+objDia(f),0)/ns,dv=semC-objP;if(dv<-2*3600)obs.push(["menos",`De media haces ${hm(semC)}${cd} por semana, ${hm(-dv)} por debajo de tu objetivo${objP<obj()-60?` (${hO(objP)} de media, contando los días libres)`:` de ${D.objetivo} h`}.`]);
  else if(dv>3*3600)obs.push(["p",`De media haces ${hm(semC)}${cd} por semana, ${hm(dv)} por encima de tu objetivo. Hacer más horas de forma sostenida no suele significar rendir más.`]);
  // evolución
  let evo="";if(nd>=10){const h=Math.floor(nd/2),A=dias.slice(0,h),B=dias.slice(h),f2=g=>{const b=g.flatMap(d=>d.bl),t=b.reduce((s,v)=>s+v,0);return{m:media(g.map(d=>d.t)),f:b.filter(v=>v>=3600).reduce((s,v)=>s+v,0)/t,i:media(g.map(d=>d.pa.length)),b:media(b)}},x=f2(A),y=f2(B),
@@ -397,6 +415,12 @@ function pintar(){$("#nav").innerHTML=Object.entries(VISTAS).map(([k,v])=>`<butt
    $("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Qué es? (para verlo luego en Análisis)</div><div class="fila" style="margin-top:8px"><input id="mo2" maxlength="40" placeholder="Por ejemplo: llamada, guardería…"><button class="b nar" id="mo3">⏸ Pausar</button></div>`;
    const i=$("#mo2");i.focus();const ir=()=>hacer("pausar",i.value.trim()||"Otro");$("#mo3").onclick=ir;i.onkeydown=e=>{if(e.key==="Enter")ir()}})};
  montarRefs();
+ document.querySelectorAll("[data-lt]").forEach(b=>b.onclick=async()=>{try{await api("/api/libres",{fechas:[b.dataset.lf],tipo:b.dataset.lt,nota:$("#lnota")?.value||""});pintar()}catch(e){alerta(e.message)}});
+ document.querySelectorAll("[data-lq]").forEach(b=>b.onclick=async()=>{try{await api("/api/libres",{fechas:[b.dataset.lq],tipo:null});pintar()}catch(e){alerta(e.message)}});
+ const lad=$("#lad");if(lad)lad.onclick=async()=>{const d1=$("#ld").value,d2=$("#lh").value||d1;if(!d1)return $("#ler").textContent="Pon al menos la fecha de inicio.";
+  if(d2<d1)return $("#ler").textContent="La fecha final es anterior a la inicial.";const fs=rango(fd(d1),Math.round((fd(d2)-fd(d1))/864e5)+1).filter(f=>fd(f).getDay()%6);
+  if(!fs.length)return $("#ler").textContent="En ese rango no hay días de lunes a viernes.";
+  try{await api("/api/libres",{fechas:fs,tipo:$("#lt").value,nota:$("#ln").value});pintar()}catch(e){$("#ler").textContent=e.message}};
  const cm=$("#cmp");if(cm)cm.onchange=async()=>{try{await api("/api/ajustes",{comparar:cm.value});pintar()}catch(e){alerta(e.message)}};
  const o=$("#obj");if(o)o.onchange=async()=>{try{await api("/api/ajustes",{objetivo:+o.value});pintar()}catch(e){alerta(e.message)}}}
 async function hacer(a,motivo,nota){if(pidiendo)return;pidiendo=true;try{await api("/api/accion",{accion:a,motivo,nota:nota||""})}catch(e){alerta(e.message)}finally{pidiendo=false}pintar()}
@@ -404,8 +428,8 @@ function alerta(t){const dlg=$("#dlg");dlg.innerHTML=`<p>${esc(t)}</p><div class
 let dia=null;
 function tic(){if(!D)return;const f=hoyIso();if(dia&&dia!==f){dia=f;return cargar()}dia=f;
  if(vista==="hoy"&&$("#reloj")){const{t}=tiempos(f),lu=lunes(ya()),sem=totalDe(rango(lu,7));$("#reloj").textContent=hms(t);$("#aro")?.setAttribute("stroke-dasharray",aro(t));$("#sub").textContent=sub(f);
-  $("#semT").innerHTML=dos(sem,netoDe(rango(lu,7)),hm);$("#semB").style.width=Math.min(100,sem/obj()*100)+"%";
-  $("#semD").innerHTML=sem>=obj()?`${dif(sem-obj())} sobre ${D.objetivo} h`:`faltan ${hm(obj()-sem)} para ${D.objetivo} h`}
+  $("#semT").innerHTML=dos(sem,netoDe(rango(lu,7)),hm);$("#semB").style.width=Math.min(100,sem/Math.max(1,objS(lu))*100)+"%";
+  $("#semD").innerHTML=semD(sem,lu)}
  document.title=estado(f)==="trabajando"?`${hc(tiempos(f).t)} · Horas`:"Horas"}
 async function cargar(){try{await api("/api/datos");const q=$("#que"),ocupado=refsEd?.sucio||$("#dlg").open||$("#motivos")?.innerHTML||document.activeElement?.tagName==="INPUT"||(q&&q.value!==q.dataset.ini);if(!ocupado)pintar()}catch(e){$("#m").innerHTML=`<section class="aviso">${e instanceof TypeError?"No hay conexión con el servicio de Horas.":esc(e.message)}</section>`}}
 const sel=$("#tema");sel.value=document.documentElement.dataset.tema;sel.onchange=()=>{document.documentElement.dataset.tema=localStorage.tema=sel.value};

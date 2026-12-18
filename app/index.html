@@ -410,7 +410,7 @@ function pintar(){$("#nav").innerHTML=Object.entries(VISTAS).map(([k,v])=>`<butt
  document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{vista="sem";ref=fd(b.dataset.s);pintar()});
  document.querySelectorAll("[data-pr]").forEach(b=>b.onclick=()=>{per=localStorage.per=b.dataset.pr;pintar()});
  document.querySelectorAll("[data-mm]").forEach(b=>b.onclick=()=>{vista="mes";ref=new Date(ref.getFullYear(),+b.dataset.mm,1);pintar()});
- const pz=$("#pz");if(pz)pz.onclick=()=>{$("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Por qué paras?</div><div class="chips">${MOTIVOS().map(m=>`<button class="b peq" data-mo="${m}">${m}</button>`).join("")}</div>`;
+ const pz=$("#pz");if(pz)pz.onclick=()=>{$("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Por qué paras?</div><div class="chips">${MOTIVOS().map(m=>`<button class="b peq" data-mo="${esc(m)}">${esc(m)}</button>`).join("")}</div>`;
   document.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{if(b.dataset.mo!=="Otro")return hacer("pausar",b.dataset.mo);
    $("#motivos").innerHTML=`<div class="s" style="margin-top:12px">¿Qué es? (para verlo luego en Análisis)</div><div class="fila" style="margin-top:8px"><input id="mo2" maxlength="40" placeholder="Por ejemplo: llamada, guardería…"><button class="b nar" id="mo3">⏸ Pausar</button></div>`;
    const i=$("#mo2");i.focus();const ir=()=>hacer("pausar",i.value.trim()||"Otro");$("#mo3").onclick=ir;i.onkeydown=e=>{if(e.key==="Enter")ir()}})};

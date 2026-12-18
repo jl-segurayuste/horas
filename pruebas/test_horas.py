@@ -267,3 +267,15 @@ def test_dias_libres():
     for malo in [([], "festivo"), (["2026-02-30"], "festivo"), (["2026-12-24"], "puente"), ("2026-12-24", "festivo")]:
         with pytest.raises(ValueError):
             h.libres(d, *malo)
+
+
+def test_corregir_horas_en_pausa_conserva_la_pausa_abierta():
+    d = h.leer()
+    a(d, "empezar", "08:00")
+    a(d, "pausar", "10:00", "Desayuno")
+    RELOJ[0] = RELOJ[0].replace(hour=10, minute=10)
+    h.editar(d, "2026-12-15", [["07:45", "10:00"]])
+    dia = d["dias"]["2026-12-15"]
+    assert h.estado(dia) == "pausa" and dia["pausas"] == [["10:00:00", None, "Desayuno"]]
+    a(d, "reanudar", "10:20")
+    assert d["dias"]["2026-12-15"]["pausas"] == [["10:00:00", "10:20:00", "Desayuno"]]

@@ -278,7 +278,11 @@ def editar(d, fecha, tramos):
     huecos = [(a[1], b[0]) for a, b in zip(limpio, limpio[1:]) if b[0] > a[1]]
     por_orden = len(antes) == len(huecos)
     pausas = [[i, f, motivos.get(i) or (antes[n][2] if por_orden else "Otro")] for n, (i, f) in enumerate(huecos)]
-    d["dias"][fecha] = {"tramos": limpio, "pausas": pausas, "fin": limpio[-1][1] is not None}
+    fin = limpio[-1][1] is not None
+    if fin and fecha == hoy and estado(viejo) == "pausa":  # corregir en plena pausa no termina la jornada
+        pausas.append([limpio[-1][1], None, viejo["pausas"][-1][2]])
+        fin = False
+    d["dias"][fecha] = {"tramos": limpio, "pausas": pausas, "fin": fin}
     return d
 
 
@@ -425,6 +429,8 @@ class Peticion(BaseHTTPRequestHandler):
             return self.responder(400, {"error": str(e)})
         except RuntimeError as e:
             return self.responder(500, {"error": str(e)})
+        except OSError as e:
+            return self.responder(500, {"error": f"No se pudo guardar en {archivo()}: {e}"})
         self.responder(200, self.todo())
 
 

@@ -23,6 +23,8 @@ jobs:
           HORAS_DATOS: ${{ runner.temp }}/datos
         run: |
           python app/horas.py servidor &
+          SERVIDOR=$!
+          trap 'kill $SERVIDOR 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://localhost:8766/api/datos && break; sleep 0.5; done
           curl -fsS -o /dev/null http://localhost:8766/
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8766/api/accion)" = 403

@@ -44,6 +44,7 @@ Las capturas usan datos inventados.
 - **Correcciones**: cualquier día se puede editar. Si un día te olvidas de pulsar «Terminar», se cierra a las 23:59 y te avisa para que pongas la hora real.
 - **Seis estilos a elegir** desde la esquina superior derecha: Original, Reloj de fichar, Suizo, Terminal, Brutalista y Esfera. Cada equipo recuerda el suyo.
 - **Tus datos son tuyos**: se guardan en un archivo de tu equipo, con una copia de seguridad de cada día. Nada sale a internet.
+- **Exportar a CSV**: desde la vista Año, cada tramo, pausa y día libre del año en un fichero que abre cualquier hoja de cálculo.
 
 > **Importante para empresas:** Horas sirve para que cada persona conozca sus horas reales y mejore por sí misma; no está pensada para controlar a nadie. No es un registro de jornada oficial (art. 34.9 del Estatuto de los Trabajadores): los datos solo están en el equipo de cada persona y se pueden corregir.
 

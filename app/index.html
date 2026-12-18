@@ -258,7 +258,7 @@ function ANIO(){const y=ref.getFullYear(),a=new Date(y,0,1),z=new Date(y,11,31),
  con=cerradas.filter(l=>totalDe(rango(l,7))>0),vals=con.map(l=>totalDe(rango(l,7))),tot=totalDe(rango(a,365+(y%4===0))),
  media=vals.length?vals.reduce((s,v)=>s+v,0)/vals.length:0,sobre=con.filter((l,k)=>vals[k]>=objS(l)).length,
  difM=vals.length?vals.reduce((s,v,k)=>s+v-objS(con[k]),0)/vals.length:0;
- return`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-y="-1">‹</button><b>${y}</b><button class="b peq" data-y="1">›</button></div>
+ return`<section><div class="fila sep"><div class="nav2"><button class="b peq" data-y="-1">‹</button><b>${y}</b><button class="b peq" data-y="1">›</button><button class="b peq" id="csv" title="Cada tramo, pausa y día libre del año, para abrirlo en una hoja de cálculo">Exportar CSV</button></div>
  <label class="s">Objetivo semanal <input id="obj" type="number" min="1" max="80" step="0.5" value="${D.objetivo}" style="width:80px"> h</label>
  <label class="s" title="Con descansos: lo trabajado más el baño, el café y el desayuno hasta su referencia (nunca la comida ni las obligaciones). Neto: solo lo trabajado.">Comparar con <select id="cmp"><option value="descansos" ${COMP()?"selected":""}>Con descansos</option><option value="neto" ${COMP()?"":"selected"}>Neto</option></select></label></div></section>
  <section><div class="kpis"><div class="kpi"><span class="s">Total del año</span><b>${dos(tot,netoDe(rango(a,365+(y%4===0))))}</b></div><div class="kpi"><span class="s">Media semanal${vals.length?` (${vals.length} sem.)`:""}</span><b>${vals.length?hc(media):"–"}</b></div>
@@ -407,6 +407,7 @@ function pintar(){$("#nav").innerHTML=Object.entries(VISTAS).map(([k,v])=>`<butt
  document.querySelectorAll("[data-n]").forEach(b=>b.onclick=()=>{ref=+b.dataset.n?suma(ref,+b.dataset.n):ya();pintar()});
  document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{ref=+b.dataset.m?new Date(ref.getFullYear(),ref.getMonth()+ +b.dataset.m,1):ya();pintar()});
  document.querySelectorAll("[data-y]").forEach(b=>b.onclick=()=>{ref=new Date(ref.getFullYear()+ +b.dataset.y,0,1);pintar()});
+ if($("#csv"))$("#csv").onclick=()=>{location.href="/api/exportar.csv?anio="+ref.getFullYear()};
  document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{vista="sem";ref=fd(b.dataset.s);pintar()});
  document.querySelectorAll("[data-pr]").forEach(b=>b.onclick=()=>{per=localStorage.per=b.dataset.pr;pintar()});
  document.querySelectorAll("[data-mm]").forEach(b=>b.onclick=()=>{vista="mes";ref=new Date(ref.getFullYear(),+b.dataset.mm,1);pintar()});

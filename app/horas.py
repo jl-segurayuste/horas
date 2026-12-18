@@ -7,6 +7,7 @@
   horas.py desinstalar              quita el arranque y los lanzadores; los datos se conservan
 """
 import datetime as dt
+import itertools
 import json
 import os
 import pathlib
@@ -15,8 +16,9 @@ import shutil
 import subprocess
 import sys
 import threading
-import unicodedata
 import time
+import unicodedata
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -275,7 +277,7 @@ def editar(d, fecha, tramos):
     viejo = d["dias"].get(fecha, {})
     antes = [p for p in viejo.get("pausas", []) if p[1] is not None]
     motivos = {p[0]: p[2] for p in antes}
-    huecos = [(a[1], b[0]) for a, b in zip(limpio, limpio[1:]) if b[0] > a[1]]
+    huecos = [(a[1], b[0]) for a, b in itertools.pairwise(limpio) if b[0] > a[1]]
     por_orden = len(antes) == len(huecos)
     pausas = [[i, f, motivos.get(i) or (antes[n][2] if por_orden else "Otro")] for n, (i, f) in enumerate(huecos)]
     fin = limpio[-1][1] is not None
@@ -346,6 +348,35 @@ def referencias(d, ref):
     return d
 
 
+def celda(x):
+    """Texto para el CSV: sin «;» ni saltos, y sin que una hoja de cálculo lo tome por fórmula."""
+    x = texto(x, 200).replace(";", ",")
+    return "'" + x if x[:1] in ("=", "+", "-", "@") else x
+
+
+def exportar(d, anio=None):
+    """CSV (separado por «;», como lo abre Excel en español) con cada tramo, pausa y día libre."""
+    if anio is not None and not re.fullmatch(r"\d{4}", anio):
+        raise ValueError("Año no válido.")
+    hoy, momento = ahora().date().isoformat(), ahora().strftime("%H:%M:%S")
+    filas = ["fecha;tipo;inicio;fin;minutos;tarea o motivo"]
+    fechas = sorted(set(d["dias"]) | set(d["libres"]))
+    for f in fechas:
+        if anio and not f.startswith(anio):
+            continue
+        if f in d["libres"]:
+            libre = d["libres"][f]
+            filas.append(f"{f};{libre['tipo']};;;;{celda(libre.get('nota'))}")
+        dia = d["dias"].get(f, {})
+        partes = [("trabajo", x) for x in dia.get("tramos", [])] + [("pausa", x) for x in dia.get("pausas", [])]
+        for tipo, x in sorted(partes, key=lambda p: p[1][0]):
+            fin = x[1] or (momento if f == hoy else "")
+            mins = round((seg(fin) - seg(x[0])) / 60) if fin else ""
+            nota = x[2] if len(x) > 2 else ""
+            filas.append(f"{f};{tipo};{x[0]};{x[1] or ''};{mins};{celda(nota)}")
+    return "\ufeff" + "\r\n".join(filas) + "\r\n"
+
+
 # ---------- servidor ----------
 class Peticion(BaseHTTPRequestHandler):
     server_version = "Horas"
@@ -353,11 +384,13 @@ class Peticion(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def responder(self, codigo, cuerpo, tipo="application/json; charset=utf-8"):
+    def responder(self, codigo, cuerpo, tipo="application/json; charset=utf-8", descarga=None):
         if not isinstance(cuerpo, bytes):
             cuerpo = json.dumps(cuerpo, ensure_ascii=False).encode()
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
+        if descarga:
+            self.send_header("Content-Disposition", f'attachment; filename="{descarga}"')
         self.send_header("Content-Length", str(len(cuerpo)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -390,6 +423,16 @@ class Peticion(BaseHTTPRequestHandler):
                 return self.responder(200, self.todo())
             except RuntimeError as e:
                 return self.responder(500, {"error": str(e)})
+        if ruta == "/api/exportar.csv":
+            anio = urllib.parse.parse_qs(self.path.partition("?")[2]).get("anio", [None])[0]
+            try:
+                csv = exportar(self.todo(), anio).encode()
+            except ValueError as e:
+                return self.responder(400, {"error": str(e)})
+            except RuntimeError as e:
+                return self.responder(500, {"error": str(e)})
+            self.responder(200, csv, "text/csv; charset=utf-8", f"horas-{anio or 'todo'}.csv")
+            return
         self.responder(404, {"error": "No existe."})
 
     def do_POST(self):
@@ -546,7 +589,7 @@ def app_mac():
         shutil.rmtree(APP_MAC)
     (APP_MAC / "Contents/MacOS").mkdir(parents=True)
     (APP_MAC / "Contents/Resources").mkdir()
-    (APP_MAC / "Contents/Info.plist").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+    (APP_MAC / "Contents/Info.plist").write_text("""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Horas</string><key>CFBundleDisplayName</key><string>Horas</string>
@@ -607,7 +650,7 @@ def copiar_app():
 
 
 def instalar(sin_abrir=False):
-    if sys.version_info < (3, 10):
+    if sys.version_info < (3, 10):  # noqa: UP036 (aviso claro a quien lo lance con un Python antiguo)
         sys.exit("Horas necesita Python 3.10 o posterior.")
     if WIN:
         parar_windows()

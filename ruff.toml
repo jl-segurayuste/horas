@@ -1,0 +1,6 @@
+line-length = 120
+target-version = "py310"
+
+[lint]
+# Los errores de validación se lanzan como ValueError a propósito: el servidor los devuelve como 400 con su mensaje.
+ignore = ["TRY004"]

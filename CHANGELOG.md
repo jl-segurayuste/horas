@@ -6,6 +6,14 @@ release en GitHub, con el ZIP listo para instalar.
 
 ## [Sin publicar]
 
+### Añadido
+- Exportar a CSV desde la vista Año: cada tramo de trabajo, pausa y día libre del año, separado
+  por «;» para que Excel o LibreOffice lo abran en columnas. Los textos que empiezan por `=`, `+`,
+  `-` o `@` se guardan con un apóstrofo delante para que la hoja de cálculo no los ejecute como fórmula.
+
+### Cambiado
+- El CI pasa ruff y prueba la exportación con el servidor en marcha.
+
 ## [1.0.0] — 2026-12-18
 
 Primera versión publicada.

@@ -7,7 +7,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "app"))
-import horas as h  # noqa: E402
+import horas as h
 
 RELOJ = [dt.datetime(2026, 12, 15, 8, 0, 0)]
 
@@ -279,3 +279,32 @@ def test_corregir_horas_en_pausa_conserva_la_pausa_abierta():
     assert h.estado(dia) == "pausa" and dia["pausas"] == [["10:00:00", None, "Desayuno"]]
     a(d, "reanudar", "10:20")
     assert d["dias"]["2026-12-15"]["pausas"] == [["10:00:00", "10:20:00", "Desayuno"]]
+
+
+def test_exportar_csv_con_tramos_pausas_y_libres():
+    d = h.leer()
+    a(d, "empezar", "08:00", nota="=Informe")
+    a(d, "pausar", "10:00", "Café")
+    a(d, "reanudar", "10:15")
+    a(d, "terminar", "12:00")
+    h.libres(d, ["2026-12-08"], "festivo", "Inmaculada")
+    h.libres(d, ["2025-12-25"], "festivo", "Navidad")
+    csv = h.exportar(d, "2026")
+    assert csv.startswith("\ufefffecha;tipo;inicio;fin;minutos;tarea o motivo\r\n")
+    filas = csv.lstrip("\ufeff").splitlines()[1:]
+    assert filas == [
+        "2026-12-08;festivo;;;;Inmaculada",
+        "2026-12-15;trabajo;08:00:00;10:00:00;120;'=Informe",
+        "2026-12-15;pausa;10:00:00;10:15:00;15;Café",
+        "2026-12-15;trabajo;10:15:00;12:00:00;105;'=Informe",
+    ]
+    assert "2025-12-25" in h.exportar(d)
+    with pytest.raises(ValueError):
+        h.exportar(d, "2026; x")
+
+
+def test_exportar_csv_dia_en_marcha_cuenta_hasta_ahora():
+    d = h.leer()
+    a(d, "empezar", "08:00")
+    RELOJ[0] = RELOJ[0].replace(hour=9, minute=30)
+    assert h.exportar(d).splitlines()[1] == "2026-12-15;trabajo;08:00:00;;90;"

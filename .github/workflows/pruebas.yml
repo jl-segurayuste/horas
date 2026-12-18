@@ -16,8 +16,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install pytest
+      - run: python -m pip install pytest ruff==0.17.8
+      - run: python -m ruff check .
       - run: python -m pytest -q pruebas
+      - name: Exportar CSV
+        shell: bash
+        env:
+          HORAS_DATOS: ${{ runner.temp }}/datos-csv
+          HORAS_PUERTO: "8767"
+        run: |
+          python app/horas.py servidor &
+          SERVIDOR=$!
+          trap 'kill $SERVIDOR 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do curl -fsS -o /dev/null http://localhost:8767/api/datos && break; sleep 0.5; done
+          curl -fsS -H 'X-Horas: 1' -d '{"accion":"empezar"}' http://localhost:8767/api/accion >/dev/null
+          curl -fsS -D cabeceras.txt -o horas.csv "http://localhost:8767/api/exportar.csv?anio=$(date +%Y)"
+          grep -i "content-disposition: attachment" cabeceras.txt
+          grep -q ";trabajo;" horas.csv
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://localhost:8767/api/exportar.csv?anio=x')" = 400
       - name: El servidor arranca y responde
         shell: bash
         env:

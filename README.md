@@ -49,7 +49,7 @@ Las capturas usan datos inventados.
 
 ## Instalar
 
-Descarga el proyecto (botón verde *Code → Download ZIP*) y descomprímelo. No hace falta ser administrador.
+Descarga la [última versión](https://github.com/jl-segurayuste/horas/releases/latest) (*Source code (zip)*) y descomprímela. No hace falta ser administrador.
 
 | Sistema | Cómo |
 |---|---|
@@ -61,7 +61,7 @@ Al terminar se abre sola. Después la encontrarás en el menú Inicio (Windows),
 
 Los datos se guardan en cada equipo por separado: si usas varios ordenadores, apunta tus horas siempre en el mismo.
 
-Para **actualizarla**, descarga la versión nueva y vuelve a instalarla: tus datos se conservan.
+Para **actualizarla**, descarga la versión nueva y vuelve a instalarla: tus datos se conservan. Los cambios de cada versión están en el [CHANGELOG](CHANGELOG.md).
 
 ## Datos y desinstalación
 

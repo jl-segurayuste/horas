@@ -165,7 +165,8 @@ def test_servidor_protege_y_valida(servidor):
     assert servidor("POST", "/api/accion", b'{"accion":"empezar"}')[0] == 403
     x = {"X-Horas": "1"}
     assert servidor("POST", "/api/accion", b"[1]", x)[0] == 400
-    assert servidor("POST", "/api/accion", b"{}", {**x, "Content-Length": "-1"})[0] == 400
+    # Sin cuerpo: si se manda y el servidor no lo lee, Windows corta la conexión antes de la respuesta.
+    assert servidor("POST", "/api/accion", None, {**x, "Content-Length": "-1"})[0] == 400
     codigo, datos = servidor("POST", "/api/accion", b'{"accion":"empezar"}', x)
     assert codigo == 200 and datos["dias"]["2026-12-15"]["tramos"] == [["08:00:00", None]]
     h.archivo().write_text("{roto", "utf-8")

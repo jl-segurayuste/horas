@@ -174,6 +174,19 @@ def test_servidor_protege_y_valida(servidor):
     assert codigo == 500 and "copias" in datos["error"]
 
 
+def test_servidor_rechaza_horas_y_fechas_con_salto_y_json_muy_anidado(servidor):
+    x = {"X-Horas": "1"}
+    malos = [("dia", {"fecha": "2026-12-14\n", "tramos": [["08:00", "09:00"]]}),
+             ("dia", {"fecha": "2026-12-14", "tramos": [["08:00\n", "09:00"]]}),
+             ("dia", {"fecha": "2026-12-14", "tramos": [["08:00", "09:00:00\n"]]}),
+             ("dia", {"fecha": "2026-12-14", "tramos": [["0٨:00", "09:00"]]}),
+             ("libres", {"fechas": ["2026-12-14\n"], "tipo": "festivo"})]
+    for ruta, cuerpo in malos:
+        assert servidor("POST", f"/api/{ruta}", json.dumps(cuerpo).encode(), x)[0] == 400, cuerpo
+    assert servidor("POST", "/api/dia", b"[" * 90_000, x)[0] == 400
+    assert servidor("GET", "/api/datos")[1]["dias"] == {}
+
+
 def test_notas_cambio_de_tarea_y_reanudar_sigue_con_la_misma():
     d = h.leer()
     a(d, "empezar", "08:00")

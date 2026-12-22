@@ -14,6 +14,11 @@ release en GitHub, con el ZIP listo para instalar.
 ### Cambiado
 - El CI pasa ruff y prueba la exportación con el servidor en marcha.
 
+### Corregido
+- Una hora o fecha con un salto de línea detrás se daba por buena y dejaba el día y el CSV mal
+  guardados; ahora se rechaza.
+- Una petición con el JSON anidado miles de veces da un error claro en vez de cortar la conexión.
+
 ## [1.0.0] — 2026-12-18
 
 Primera versión publicada.

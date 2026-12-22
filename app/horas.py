@@ -41,8 +41,8 @@ PUERTO = int(os.environ.get("HORAS_PUERTO", "8766"))
 URL = f"http://localhost:{PUERTO}/"
 HOSTS = {f"localhost:{PUERTO}", f"127.0.0.1:{PUERTO}"}
 CERROJO = threading.Lock()
-HORA = re.compile(r"^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$")
-FECHA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HORA = re.compile(r"([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?", re.ASCII)
+FECHA = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 FIN_DIA = "23:59:59"
 # Valores de referencia de las pausas (minutos). Son una guía para el análisis, no una norma:
 # «descanso» se compara con lo habitual; «obligacion» (guardería, recados) solo se vigila que no crezca.
@@ -244,7 +244,7 @@ def anotar(d, fecha, tipo, n, txt):
 
 def editar(d, fecha, tramos):
     """Sustituye los tramos de un día. Las pausas son los huecos entre tramos (conservan su motivo)."""
-    if not FECHA.match(fecha or ""):
+    if not FECHA.fullmatch(fecha or ""):
         raise ValueError("Fecha no válida.")
     dt.date.fromisoformat(fecha)
     hoy = ahora().date().isoformat()
@@ -259,11 +259,11 @@ def editar(d, fecha, tramos):
         i, f = tr[:2]
         nota = recordar(d, texto(tr[2], 80)) if len(tr) == 3 else ""
         ultimo = n == len(tramos) - 1
-        if not isinstance(i, str) or not HORA.match(i):
+        if not isinstance(i, str) or not HORA.fullmatch(i):
             raise ValueError(f"Hora de inicio no válida en el tramo {n + 1}.")
         if f is None and not (ultimo and fecha == hoy):
             raise ValueError(f"Falta la hora de fin en el tramo {n + 1}.")
-        if f is not None and (not isinstance(f, str) or not HORA.match(f)):
+        if f is not None and (not isinstance(f, str) or not HORA.fullmatch(f)):
             raise ValueError(f"Hora de fin no válida en el tramo {n + 1}.")
         i, f = normal(i), f and normal(f)
         if f is not None and f <= i:
@@ -319,7 +319,7 @@ def libres(d, fechas, tipo, nota=""):
     if tipo is not None and tipo not in TIPOS_LIBRE:
         raise ValueError("El tipo debe ser festivo, vacaciones o permiso.")
     for f in fechas:
-        if not isinstance(f, str) or not FECHA.match(f):
+        if not isinstance(f, str) or not FECHA.fullmatch(f):
             raise ValueError("Fecha no válida.")
         dt.date.fromisoformat(f)
     for f in fechas:
@@ -380,6 +380,7 @@ def exportar(d, anio=None):
 # ---------- servidor ----------
 class Peticion(BaseHTTPRequestHandler):
     server_version = "Horas"
+    timeout = 60  # una conexión a medias no se queda abierta para siempre
 
     def log_message(self, *a):
         pass
@@ -468,6 +469,8 @@ class Peticion(BaseHTTPRequestHandler):
                 else:
                     return self.responder(404, {"error": "No existe."})
                 guardar(d)
+        except RecursionError:
+            return self.responder(400, {"error": "Petición no válida."})
         except (ValueError, TypeError) as e:
             return self.responder(400, {"error": str(e)})
         except RuntimeError as e:

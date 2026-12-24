@@ -6,6 +6,8 @@ release en GitHub, con el ZIP listo para instalar.
 
 ## [Sin publicar]
 
+## [1.1.0] — 2026-12-24
+
 ### Añadido
 - Exportar a CSV desde la vista Año: cada tramo de trabajo, pausa y día libre del año, separado
   por «;» para que Excel o LibreOffice lo abran en columnas. Los textos que empiezan por `=`, `+`,
@@ -46,5 +48,6 @@ Primera versión publicada.
 - Si no se puede guardar (disco lleno, sin permisos), la ventana muestra el motivo en vez de
   quedarse sin respuesta.
 
-[Sin publicar]: https://github.com/jl-segurayuste/horas/compare/v1.0.0...HEAD
+[Sin publicar]: https://github.com/jl-segurayuste/horas/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jl-segurayuste/horas/releases/tag/v1.1.0
 [1.0.0]: https://github.com/jl-segurayuste/horas/releases/tag/v1.0.0
